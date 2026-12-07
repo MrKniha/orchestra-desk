@@ -23,10 +23,13 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(OdCompilerOptions)
 include(OdBuildInfo)
+include(OdEmbed)
 
 find_package(Qt6 ${OD_QT_MIN_VERSION} REQUIRED COMPONENTS Core Gui Widgets)
 find_package(spdlog CONFIG REQUIRED)
 find_package(nlohmann_json CONFIG REQUIRED)
+find_package(SQLite3 REQUIRED)
+include(OdThirdParty)
 
 qt_standard_project_setup()
 

@@ -1,19 +1,37 @@
 # core: domain logic, no Qt Widgets (architecture.md §2).
+od_embed_text(${PROJECT_BINARY_DIR}/generated/od/core/config/EmbeddedConfig.hpp od::core::config::embedded
+  kSchema=${PROJECT_SOURCE_DIR}/resources/config/config.schema.json
+  kDefaults=${PROJECT_SOURCE_DIR}/resources/config/config.defaults.json)
+
 add_library(od_core STATIC
-  core/events/ActivityEvent.cpp)
+  ${PROJECT_SOURCE_DIR}/include/od/core/events/EventBus.hpp
+  core/events/ActivityEvent.cpp
+  core/events/EventBus.cpp
+  core/util/Uuid.cpp
+  core/util/AtomicFile.cpp
+  core/config/ConfigStore.cpp)
 add_library(od::core ALIAS od_core)
 target_include_directories(od_core PUBLIC
   ${PROJECT_SOURCE_DIR}/include
   ${PROJECT_BINARY_DIR}/generated)
-target_link_libraries(od_core PUBLIC nlohmann_json::nlohmann_json PRIVATE od::options)
+target_link_libraries(od_core
+  PUBLIC nlohmann_json::nlohmann_json Qt6::Core
+  PRIVATE ${OD_JSON_SCHEMA_TARGET} od::options)
 
 # infra: OS, DB, network, logging.
 add_library(od_infra STATIC
   infra/logging/Redactor.cpp
   infra/logging/JsonFormatter.cpp
-  infra/logging/Log.cpp)
+  infra/logging/Log.cpp
+  infra/db/Database.cpp
+  infra/db/DbWriteQueue.cpp
+  infra/db/AppSchema.cpp
+  infra/db/ActivityRepository.cpp
+  infra/keychain/KeychainSecretStore.cpp)
 add_library(od::infra ALIAS od_infra)
-target_link_libraries(od_infra PUBLIC od::core spdlog::spdlog PRIVATE od::options)
+target_link_libraries(od_infra
+  PUBLIC od::core spdlog::spdlog Qt6::Core
+  PRIVATE SQLite::SQLite3 ${OD_KEYCHAIN_TARGET} od::options)
 
 # ui: Qt Widgets.
 add_library(od_ui STATIC

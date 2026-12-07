@@ -21,7 +21,7 @@ int main(int argc, char* argv[]) {
   const QCommandLineOption safeMode(QStringLiteral("safe-mode"),
                                     QStringLiteral("Start without MCP servers and skills."));
   const QCommandLineOption logLevel(QStringLiteral("log-level"), QStringLiteral("trace|debug|info|warn|error."),
-                                    QStringLiteral("level"), QStringLiteral("info"));
+                                    QStringLiteral("level"));
   const QCommandLineOption profile(QStringLiteral("profile"), QStringLiteral("Data profile name."),
                                    QStringLiteral("name"), QStringLiteral("default"));
   parser.addOptions({safeMode, logLevel, profile});
@@ -29,7 +29,9 @@ int main(int argc, char* argv[]) {
 
   od::app::AppOptions options;
   options.safeMode = parser.isSet(safeMode);
-  options.logLevel = parser.value(logLevel).toStdString();
+  if (parser.isSet(logLevel)) {
+    options.logLevel = parser.value(logLevel).toStdString();
+  }
   options.profile = parser.value(profile).toStdString();
   od::app::AppContext context(std::move(options));
 

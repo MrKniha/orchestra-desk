@@ -1,35 +1,81 @@
 #include "AppContext.hpp"
 
+#include <random>
+
 #include <QStandardPaths>
 
 #include "od/core/BuildInfo.hpp"
+#include "od/infra/db/ActivityRepository.hpp"
+#include "od/infra/db/AppSchema.hpp"
+#include "od/infra/keychain/KeychainSecretStore.hpp"
 #include "od/infra/logging/Log.hpp"
+#include "od/infra/logging/Redactor.hpp"
 
 namespace od::app {
 namespace {
 
-std::filesystem::path resolveDataDir(const AppOptions& options) {
-  std::filesystem::path base = options.dataDir;
+std::filesystem::path withProfile(std::filesystem::path base, QStandardPaths::StandardLocation location,
+                                  const std::string& profile) {
   if (base.empty()) {
-    base = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation).toStdString();
+    base = QStandardPaths::writableLocation(location).toStdString();
   }
   // Profiles keep separate data side by side (--profile).
-  return options.profile == "default" ? base : base / "profiles" / options.profile;
+  return profile == "default" ? base : base / "profiles" / profile;
 }
 
 }  // namespace
 
-AppContext::AppContext(AppOptions options) : options_(std::move(options)), dataDir_(resolveDataDir(options_)) {
-  infra::logging::LogConfig cfg;
-  cfg.directory = logDir();
-  cfg.level = infra::logging::parseLevel(options_.logLevel);
-  cfg.console = options_.consoleLog;
-  logger_ = infra::logging::createLogger("app", cfg);
+AppContext::AppContext(AppOptions options)
+    : options_(std::move(options)),
+      dataDir_(withProfile(options_.dataDir, QStandardPaths::AppDataLocation, options_.profile)),
+      configDir_(withProfile(options_.configDir.empty() ? options_.dataDir : options_.configDir,
+                             QStandardPaths::AppConfigLocation, options_.profile)),
+      ids_(std::make_unique<core::util::UuidV7Generator>(clock_, std::random_device{}())) {
+  nlohmann::json cli = nlohmann::json::object();
+  if (!options_.logLevel.empty()) {
+    cli["logging"]["level"] = options_.logLevel;
+  }
+  config_ = std::make_unique<core::config::ConfigStore>(configDir_ / "config.json");
+  configProblems_ = config_->load(options_.env, cli);
+
+  infra::logging::LogConfig logCfg;
+  logCfg.directory = logDir();
+  logCfg.level = infra::logging::parseLevel(config_->get<std::string>("/logging/level"));
+  logCfg.console = options_.consoleLog;
+  logger_ = infra::logging::createLogger("app", logCfg);
   logger_->info("{} {} ({}) starting, profile={}, safe_mode={}", core::build::kAppName, core::build::kVersion,
                 core::build::kGitHash, options_.profile, options_.safeMode);
+  for (const auto& problem : configProblems_) {
+    logger_->warn("config: {}", problem);
+  }
+
+  if (options_.useOsKeychain) {
+    secrets_ = std::make_unique<infra::keychain::KeychainSecretStore>();
+  } else {
+    secrets_ = std::make_unique<core::config::InMemorySecretStore>();
+  }
+
+  dbWriter_ = std::make_unique<infra::db::DbWriteQueue>(
+      [path = appDbPath(), logger = logger_] {
+        std::filesystem::create_directories(path.parent_path());
+        auto db = infra::db::Database::open(path);
+        const int applied = infra::db::migrate(db, infra::db::appMigrations());
+        logger->info("app.db ready, schema v{} ({} migrations applied)", infra::db::schemaVersion(db), applied);
+        return db;
+      },
+      infra::db::DbWriteQueue::Options{}, [logger = logger_](const std::string& error) { logger->error("{}", error); });
+
+  auto redactor = std::make_shared<const infra::logging::Redactor>();
+  eventBus_ = std::make_unique<core::events::EventBus>(
+      clock_, *ids_, [redactor](std::string_view text) { return redactor->redact(text); });
+  eventBus_->addSink([writer = dbWriter_.get()](const core::events::ActivityEvent& event) {
+    writer->post([event](infra::db::Database& db) { infra::db::ActivityRepository::insert(db, event); });
+  });
 }
 
 AppContext::~AppContext() {
+  eventBus_.reset();
+  dbWriter_.reset();  // drains pending writes
   if (logger_) {
     logger_->info("shutdown");
     logger_->flush();
