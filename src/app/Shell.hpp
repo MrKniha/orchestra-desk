@@ -1,0 +1,40 @@
+#pragma once
+
+#include <memory>
+
+#include <QObject>
+
+namespace od::ui {
+class MainWindow;
+class ThemeManager;
+}  // namespace od::ui
+
+namespace od::app {
+
+class AppContext;
+class ChatController;
+
+// Composes the UI with the app-layer controllers (the only place ui and app meet).
+class Shell final : public QObject {
+  Q_OBJECT
+
+ public:
+  explicit Shell(AppContext& context, QObject* parent = nullptr);
+  ~Shell() override;
+
+  [[nodiscard]] ui::MainWindow& window() noexcept { return *window_; }
+  [[nodiscard]] ChatController& chat() noexcept { return *chat_; }
+  [[nodiscard]] ui::ThemeManager& theme() noexcept { return *theme_; }
+
+  void show();
+
+ private:
+  void persistConfig(const char* pointer, const QString& value);
+
+  AppContext& context_;
+  std::unique_ptr<ui::ThemeManager> theme_;
+  std::unique_ptr<ChatController> chat_;
+  std::unique_ptr<ui::MainWindow> window_;
+};
+
+}  // namespace od::app

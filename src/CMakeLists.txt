@@ -39,15 +39,31 @@ target_link_libraries(od_infra
 # ui: Qt Widgets.
 add_library(od_ui STATIC
   ${PROJECT_SOURCE_DIR}/include/od/ui/MainWindow.hpp
-  ui/MainWindow.cpp)
+  ${PROJECT_SOURCE_DIR}/include/od/ui/Sidebar.hpp
+  ${PROJECT_SOURCE_DIR}/include/od/ui/theme/Theme.hpp
+  ${PROJECT_SOURCE_DIR}/include/od/ui/mascot/Mascot.hpp
+  ${PROJECT_SOURCE_DIR}/include/od/ui/chat/ChatView.hpp
+  ${PROJECT_SOURCE_DIR}/include/od/ui/chat/Composer.hpp
+  ui/MainWindow.cpp
+  ui/Sidebar.cpp
+  ui/theme/Theme.cpp
+  ui/mascot/Mascot.cpp
+  ui/markdown/CodeTokenizer.cpp
+  ui/markdown/MarkdownRenderer.cpp
+  ui/chat/ChatView.cpp
+  ui/chat/Composer.cpp)
 add_library(od::ui ALIAS od_ui)
-target_link_libraries(od_ui PUBLIC od::core Qt6::Widgets PRIVATE od::options)
+target_link_libraries(od_ui PUBLIC od::core Qt6::Widgets PRIVATE md4c::md4c od::options)
 
 # app library (AppContext) is separate from main() so tests can construct it.
-add_library(od_app STATIC app/AppContext.cpp)
+add_library(od_app STATIC
+  app/AppContext.cpp
+  app/ChatModels.cpp
+  app/ChatController.cpp
+  app/Shell.cpp)
 add_library(od::app ALIAS od_app)
 target_include_directories(od_app PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/app)
-target_link_libraries(od_app PUBLIC od::core od::infra Qt6::Core PRIVATE od::options)
+target_link_libraries(od_app PUBLIC od::core od::infra od::ui Qt6::Widgets PRIVATE od::options)
 
 qt_add_executable(orchestra_desk WIN32 MACOSX_BUNDLE app/main.cpp)
 set_target_properties(orchestra_desk PROPERTIES
@@ -55,4 +71,4 @@ set_target_properties(orchestra_desk PROPERTIES
   MACOSX_BUNDLE_BUNDLE_NAME "${OD_APP_NAME}"
   MACOSX_BUNDLE_GUI_IDENTIFIER "app.orchestradesk"
   MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}")
-target_link_libraries(orchestra_desk PRIVATE od::app od::ui Qt6::Widgets od::options)
+target_link_libraries(orchestra_desk PRIVATE od::app Qt6::Widgets od::options)

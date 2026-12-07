@@ -29,6 +29,7 @@ find_package(Qt6 ${OD_QT_MIN_VERSION} REQUIRED COMPONENTS Core Gui Widgets)
 find_package(spdlog CONFIG REQUIRED)
 find_package(nlohmann_json CONFIG REQUIRED)
 find_package(SQLite3 REQUIRED)
+find_package(md4c CONFIG REQUIRED)
 include(OdThirdParty)
 
 qt_standard_project_setup()

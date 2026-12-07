@@ -12,6 +12,7 @@
 #include "od/core/events/EventBus.hpp"
 #include "od/core/util/Clock.hpp"
 #include "od/core/util/Uuid.hpp"
+#include "od/infra/db/DbReadPool.hpp"
 #include "od/infra/db/DbWriteQueue.hpp"
 
 namespace od::app {
@@ -30,7 +31,8 @@ struct AppOptions {
 // The one documented object-graph root (spec 3.3.3). Created once in main() and passed by
 // reference; it has no static accessor. Services get their dependencies through constructors.
 // Construction runs before the event loop starts, so its small synchronous I/O (config file,
-// log directory) never blocks a visible UI. The database is opened on the DB writer thread.
+// log directory, app.db migrations) never blocks a visible UI. Afterwards all DB writes go
+// through the writer thread and all reads through the read pool.
 class AppContext {
  public:
   explicit AppContext(AppOptions options);
@@ -51,6 +53,8 @@ class AppContext {
   [[nodiscard]] core::config::ISecretStore& secrets() noexcept { return *secrets_; }
   [[nodiscard]] core::events::EventBus& eventBus() noexcept { return *eventBus_; }
   [[nodiscard]] infra::db::DbWriteQueue& dbWriter() noexcept { return *dbWriter_; }
+  [[nodiscard]] infra::db::DbReadPool& dbReader() noexcept { return *dbReader_; }
+  [[nodiscard]] core::util::UuidV7Generator& ids() noexcept { return *ids_; }
   [[nodiscard]] const core::util::IClock& clock() const noexcept { return clock_; }
 
  private:
@@ -65,6 +69,7 @@ class AppContext {
   std::unique_ptr<core::config::ISecretStore> secrets_;
   // Declared before the bus: the bus's sink posts to the writer, so the bus must die first.
   std::unique_ptr<infra::db::DbWriteQueue> dbWriter_;
+  std::unique_ptr<infra::db::DbReadPool> dbReader_;
   std::unique_ptr<core::events::EventBus> eventBus_;
 };
 

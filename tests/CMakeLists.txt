@@ -24,3 +24,8 @@ qt_add_executable(od_ui_tests ui/MainWindowTest.cpp)
 target_link_libraries(od_ui_tests PRIVATE od::ui Qt6::Test Qt6::Widgets od::options)
 add_test(NAME ui.MainWindow COMMAND od_ui_tests)
 set_tests_properties(ui.MainWindow PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+qt_add_executable(od_m2_ui_tests ui/M2WidgetsTest.cpp)
+target_link_libraries(od_m2_ui_tests PRIVATE od::app od::ui Qt6::Test Qt6::Widgets od::options)
+add_test(NAME ui.M2Widgets COMMAND od_m2_ui_tests)
+set_tests_properties(ui.M2Widgets PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
