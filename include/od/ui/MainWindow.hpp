@@ -2,36 +2,66 @@
 
 #include <QMainWindow>
 
-class QSplitter;
-class QTabWidget;
+#include "od/ui/theme/Theme.hpp"
+
+class QAbstractItemModel;
+class QLabel;
 class QPushButton;
+class QSplitter;
+class QStackedWidget;
+class QTabWidget;
 class QWidget;
 
 namespace od::ui {
 
-// M0 skeleton of the layout in spec 5.1: sidebar | center | right panel + status bar.
+class ChatView;
+class Composer;
+class MascotWidget;
+class Sidebar;
+
+// Main window (spec 5.1): sidebar | center (chat) | right panel tabs, plus status bar.
+// Knows nothing about storage: the app layer wires models and signals (src/app/Shell.cpp).
 class MainWindow final : public QMainWindow {
   Q_OBJECT
 
  public:
   explicit MainWindow(QWidget* parent = nullptr);
 
+  void setConversationModel(QAbstractItemModel* model);
+  void setChatModel(QAbstractItemModel* model);
+  void setTokens(const DesignTokens& tokens);
+  void showEmptyState(bool empty);
+
   [[nodiscard]] QSplitter* splitter() const noexcept { return splitter_; }
+  [[nodiscard]] Sidebar* sidebar() const noexcept { return sidebar_; }
+  [[nodiscard]] ChatView* chatView() const noexcept { return chatView_; }
+  [[nodiscard]] Composer* composer() const noexcept { return composer_; }
   [[nodiscard]] QTabWidget* rightPanel() const noexcept { return rightPanel_; }
   [[nodiscard]] QPushButton* killSwitchButton() const noexcept { return killSwitch_; }
+  [[nodiscard]] QWidget* emptyState() const noexcept { return emptyState_; }
+  [[nodiscard]] MascotWidget* bigMascot() const noexcept { return bigMascot_; }
 
  public slots:
   void toggleRightPanel();
 
  signals:
   void killSwitchRequested();
+  void newChatRequested();
 
  private:
+  QWidget* buildEmptyState();
+
   QSplitter* splitter_ = nullptr;
-  QWidget* sidebar_ = nullptr;
-  QTabWidget* center_ = nullptr;
+  Sidebar* sidebar_ = nullptr;
+  QStackedWidget* centerStack_ = nullptr;
+  QWidget* emptyState_ = nullptr;
+  MascotWidget* bigMascot_ = nullptr;
+  ChatView* chatView_ = nullptr;
+  Composer* composer_ = nullptr;
   QTabWidget* rightPanel_ = nullptr;
   QPushButton* killSwitch_ = nullptr;
+  MascotWidget* statusMascot_ = nullptr;
+  QLabel* modelLabel_ = nullptr;
 };
 
 }  // namespace od::ui

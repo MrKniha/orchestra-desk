@@ -55,15 +55,17 @@ AppContext::AppContext(AppOptions options)
     secrets_ = std::make_unique<core::config::InMemorySecretStore>();
   }
 
+  // Schema first, synchronously, so readers and the writer never see a half-migrated database.
+  std::filesystem::create_directories(dataDir_);
+  {
+    auto db = infra::db::Database::open(appDbPath());
+    const int applied = infra::db::migrate(db, infra::db::appMigrations());
+    logger_->info("app.db ready, schema v{} ({} migrations applied)", infra::db::schemaVersion(db), applied);
+  }
   dbWriter_ = std::make_unique<infra::db::DbWriteQueue>(
-      [path = appDbPath(), logger = logger_] {
-        std::filesystem::create_directories(path.parent_path());
-        auto db = infra::db::Database::open(path);
-        const int applied = infra::db::migrate(db, infra::db::appMigrations());
-        logger->info("app.db ready, schema v{} ({} migrations applied)", infra::db::schemaVersion(db), applied);
-        return db;
-      },
-      infra::db::DbWriteQueue::Options{}, [logger = logger_](const std::string& error) { logger->error("{}", error); });
+      [path = appDbPath()] { return infra::db::Database::open(path); }, infra::db::DbWriteQueue::Options{},
+      [logger = logger_](const std::string& error) { logger->error("{}", error); });
+  dbReader_ = std::make_unique<infra::db::DbReadPool>(appDbPath());
 
   auto redactor = std::make_shared<const infra::logging::Redactor>();
   eventBus_ = std::make_unique<core::events::EventBus>(
@@ -75,6 +77,7 @@ AppContext::AppContext(AppOptions options)
 
 AppContext::~AppContext() {
   eventBus_.reset();
+  dbReader_.reset();  // waits for running queries
   dbWriter_.reset();  // drains pending writes
   if (logger_) {
     logger_->info("shutdown");

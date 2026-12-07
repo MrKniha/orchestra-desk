@@ -3,11 +3,18 @@
 #include <QAction>
 #include <QKeySequence>
 #include <QLabel>
+#include <QLineEdit>
 #include <QPushButton>
 #include <QSplitter>
+#include <QStackedWidget>
 #include <QStatusBar>
 #include <QTabWidget>
 #include <QVBoxLayout>
+
+#include "od/ui/Sidebar.hpp"
+#include "od/ui/chat/ChatView.hpp"
+#include "od/ui/chat/Composer.hpp"
+#include "od/ui/mascot/Mascot.hpp"
 
 namespace od::ui {
 namespace {
@@ -16,6 +23,7 @@ QWidget* placeholder(const QString& text, QWidget* parent) {
   auto* label = new QLabel(text, parent);
   label->setAlignment(Qt::AlignCenter);
   label->setWordWrap(true);
+  label->setEnabled(false);
   return label;
 }
 
@@ -30,18 +38,26 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   splitter_->setObjectName(QStringLiteral("MainSplitter"));
   splitter_->setChildrenCollapsible(false);
 
-  sidebar_ = new QWidget(splitter_);
-  sidebar_->setObjectName(QStringLiteral("Sidebar"));
-  auto* sideLayout = new QVBoxLayout(sidebar_);
-  auto* newChat = new QPushButton(tr("New chat"), sidebar_);
-  newChat->setAccessibleName(tr("New chat"));
-  newChat->setEnabled(false);  // M2
-  sideLayout->addWidget(newChat);
-  sideLayout->addWidget(placeholder(tr("Projects and chats arrive in M2/M7."), sidebar_), 1);
+  sidebar_ = new Sidebar(splitter_);
+  connect(sidebar_, &Sidebar::newChatRequested, this, &MainWindow::newChatRequested);
 
-  center_ = new QTabWidget(splitter_);
-  center_->setObjectName(QStringLiteral("CenterPanel"));
-  center_->addTab(placeholder(tr("Chat arrives in M2."), center_), tr("Chat"));
+  auto* center = new QWidget(splitter_);
+  center->setObjectName(QStringLiteral("CenterPanel"));
+  auto* centerLayout = new QVBoxLayout(center);
+  centerLayout->setContentsMargins(0, 0, 0, 0);
+  centerLayout->setSpacing(0);
+  centerStack_ = new QStackedWidget(center);
+  emptyState_ = buildEmptyState();
+  chatView_ = new ChatView(centerStack_);
+  centerStack_->addWidget(emptyState_);
+  centerStack_->addWidget(chatView_);
+  composer_ = new Composer(center);
+  centerLayout->addWidget(centerStack_, 1);
+  centerLayout->addWidget(composer_);
+  connect(chatView_, &ChatView::editRequested, this, [this](const QString& id, const QString& text) {
+    composer_->setEditing(id);
+    composer_->setText(text);
+  });
 
   rightPanel_ = new QTabWidget(splitter_);
   rightPanel_->setObjectName(QStringLiteral("RightPanel"));
@@ -56,21 +72,87 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   splitter_->setSizes({260, 700, 320});
   setCentralWidget(splitter_);
 
+  auto* newChat = new QAction(tr("New chat"), this);
+  newChat->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_N));
+  connect(newChat, &QAction::triggered, this, &MainWindow::newChatRequested);
+  addAction(newChat);
+
   auto* toggleRight = new QAction(tr("Toggle right panel"), this);
   toggleRight->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_Period));
   toggleRight->setShortcutContext(Qt::ApplicationShortcut);
   connect(toggleRight, &QAction::triggered, this, &MainWindow::toggleRightPanel);
   addAction(toggleRight);
 
+  auto* focusSearch = new QAction(tr("Search"), this);
+  focusSearch->setShortcut(QKeySequence::Find);
+  connect(focusSearch, &QAction::triggered, this, [this] { sidebar_->searchField()->setFocus(); });
+  addAction(focusSearch);
+
+  statusMascot_ = new MascotWidget(18, this);
+  modelLabel_ = new QLabel(tr("No model connected"), this);
   killSwitch_ = new QPushButton(QStringLiteral("⛔ ") + tr("Kill switch"), this);
   killSwitch_->setObjectName(QStringLiteral("KillSwitch"));
   killSwitch_->setAccessibleName(tr("Kill switch"));
   killSwitch_->setAccessibleDescription(tr("Immediately stops all agents, processes and requests"));
-  killSwitch_->setStyleSheet(QStringLiteral("QPushButton#KillSwitch { background:#c62828; color:white; }"));
-  killSwitch_->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_K));
+  killSwitch_->setToolTip(tr("Kill switch (Ctrl+Shift+K)"));
+  auto* kill = new QAction(tr("Kill switch"), this);
+  kill->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_K));
+  kill->setShortcutContext(Qt::ApplicationShortcut);
+  connect(kill, &QAction::triggered, this, &MainWindow::killSwitchRequested);
+  addAction(kill);
   connect(killSwitch_, &QPushButton::clicked, this, &MainWindow::killSwitchRequested);
-  statusBar()->addWidget(new QLabel(tr("No model connected"), this), 1);
+  statusBar()->addWidget(statusMascot_);
+  statusBar()->addWidget(modelLabel_, 1);
   statusBar()->addPermanentWidget(killSwitch_);
+
+  setTabOrder(sidebar_->newChatButton(), sidebar_->searchField());
+  setTabOrder(sidebar_->searchField(), composer_->editor());
+  showEmptyState(true);
+}
+
+QWidget* MainWindow::buildEmptyState() {
+  auto* w = new QWidget(centerStack_);
+  w->setObjectName(QStringLiteral("EmptyState"));
+  auto* layout = new QVBoxLayout(w);
+  layout->addStretch(2);
+  bigMascot_ = new MascotWidget(128, w);
+  layout->addWidget(bigMascot_, 0, Qt::AlignHCenter);
+  auto* title = new QLabel(tr("How can I help you today?"), w);
+  QFont f = title->font();
+  f.setPointSizeF(f.pointSizeF() * 1.5);
+  title->setFont(f);
+  layout->addWidget(title, 0, Qt::AlignHCenter);
+  auto* suggestions = new QVBoxLayout;
+  for (const QString& s : {tr("Explain a piece of code step by step"), tr("Draft a short project plan"),
+                           tr("Summarise the key points of a document")}) {
+    auto* b = new QPushButton(s, w);
+    b->setAccessibleName(s);
+    connect(b, &QPushButton::clicked, this, [this, s] { composer_->setText(s); });
+    suggestions->addWidget(b);
+  }
+  layout->addLayout(suggestions);
+  layout->setAlignment(suggestions, Qt::AlignHCenter);
+  layout->addStretch(3);
+  return w;
+}
+
+void MainWindow::setConversationModel(QAbstractItemModel* model) {
+  sidebar_->setConversationModel(model);
+}
+
+void MainWindow::setChatModel(QAbstractItemModel* model) {
+  chatView_->setModel(model);
+}
+
+void MainWindow::setTokens(const DesignTokens& tokens) {
+  chatView_->setTokens(tokens);
+  for (auto* m : {sidebar_->mascot(), bigMascot_, statusMascot_}) {
+    m->setTokens(tokens);
+  }
+}
+
+void MainWindow::showEmptyState(bool empty) {
+  centerStack_->setCurrentWidget(empty ? emptyState_ : chatView_);
 }
 
 void MainWindow::toggleRightPanel() {

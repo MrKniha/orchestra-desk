@@ -17,8 +17,10 @@
    GUI vlákno sa DB nikdy nedotkne.
 4. **Tabuľka `events` je append-only** vynútene triggermi (UPDATE/DELETE → ABORT). Zmena stavu akcie je nová udalosť
    s `parent_event_id`. `seq` (AUTOINCREMENT) je stabilný kurzor na stránkovanie timeline.
-5. Čítania (timeline, história) pôjdu cez samostatné read-only spojenia mimo GUI vlákna (pool príde v M2 s prvým
-   UI, ktoré číta z DB).
+5. Čítania (timeline, história) idú cez `DbReadPool`: read-only spojenie na vlákno `QThreadPool`,
+   výsledok sa vracia queued volaním do vlákna volajúceho.
+6. Doplnok M2: migrácia schémy beží pri štarte synchrónne v `AppContext`, ešte pred spustením zápisového vlákna
+   a read poolu, aby nikto nevidel napoly zmigrovanú databázu. Beží pred zobrazením okna, takže GUI neblokuje.
 
 ## Dôsledky
 

@@ -9,6 +9,7 @@
     "spdlog",
     "nlohmann-json",
     "json-schema-validator",
+    "md4c",
     {
       "name": "sqlite3",
       "features": [

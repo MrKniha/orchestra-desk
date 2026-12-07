@@ -14,7 +14,8 @@ add_executable(od_unit_tests
   unit/DatabaseTest.cpp
   unit/DbWriteQueueTest.cpp
   unit/ActivityStoreTest.cpp
-  unit/ConfigStoreTest.cpp)
+  unit/ConfigStoreTest.cpp
+  unit/ConversationTest.cpp)
 target_link_libraries(od_unit_tests PRIVATE od::app od::infra od::core GTest::gtest GTest::gtest_main od::options)
 set_target_properties(od_unit_tests PROPERTIES AUTOMOC OFF)
 gtest_discover_tests(od_unit_tests DISCOVERY_MODE PRE_TEST)
@@ -23,3 +24,8 @@ qt_add_executable(od_ui_tests ui/MainWindowTest.cpp)
 target_link_libraries(od_ui_tests PRIVATE od::ui Qt6::Test Qt6::Widgets od::options)
 add_test(NAME ui.MainWindow COMMAND od_ui_tests)
 set_tests_properties(ui.MainWindow PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+qt_add_executable(od_m2_ui_tests ui/M2WidgetsTest.cpp)
+target_link_libraries(od_m2_ui_tests PRIVATE od::app od::ui Qt6::Test Qt6::Widgets od::options)
+add_test(NAME ui.M2Widgets COMMAND od_m2_ui_tests)
+set_tests_properties(ui.M2Widgets PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")

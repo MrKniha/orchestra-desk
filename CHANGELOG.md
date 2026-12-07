@@ -4,6 +4,19 @@ Formát podľa [Keep a Changelog](https://keepachangelog.com/), verzie podľa [S
 
 ## [Unreleased]
 
+### M2 – Hlavné okno a chat
+- Konverzácie ako strom správ (vetvy pri úprave a regenerácii), migrácia `app.db` v2, FTS5 vyhľadávanie
+  s ignorovaním diakritiky, read-only connection pool mimo GUI vlákna.
+- Téma z design tokenov (svetlá/tmavá/systémová, terakotový akcent), kontrast overený testom (WCAG AA).
+- Markdown cez md4c do `QTextDocument`: nadpisy, zoznamy, tabuľky, úlohy, citácie, zvýraznenie kódu,
+  tlačidlo Kopírovať; bez surového HTML a bez načítania vzdialených obrázkov.
+- Chat view s virtualizovaným delegátom, prepínač vetiev `‹ i/n ›`, tlačidlo „New ↓“, zlučovanie
+  streamovaných zmien (16 ms).
+- Vstupné pole (Enter odošle, Shift+Enter nový riadok, Esc zastaví, úprava správy), sidebar so skupinami
+  podľa času, pripnutím, premenovaním, mazaním a vyhľadávaním (debounce 150 ms).
+- Maskot Bystrík (QPainter): idle dýchanie, žmurkanie, redukovaný pohyb, pauza pri skrytí okna.
+- Skratky Ctrl+N, Ctrl+., Ctrl+F, Ctrl+Shift+K.
+
 ### M1 – Storage a konfigurácia
 - SQLite RAII wrapper, transakcie, verzované migrácie, schéma `app.db` v1 s append-only tabuľkou `events`.
 - DB zápisové vlákno s dávkovaním (100 úloh / 50 ms) a savepointom na úlohu.

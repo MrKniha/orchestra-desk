@@ -3,7 +3,7 @@
 Natívna desktopová aplikácia AI asistenta pre Windows, Linux a macOS v **C++20 a Qt 6 Widgets**.
 Projekty, orchestrátor a subagenti, Skills, MCP klient, prísny bezpečnostný model a maskot **Bystrík**.
 
-> Stav: **M1 – storage a konfigurácia**. Plán milníkov je v [`docs/architecture.md`](docs/architecture.md),
+> Stav: **M2 – hlavné okno a chat**. Plán milníkov je v [`docs/architecture.md`](docs/architecture.md),
 > priebeh v [`CHANGELOG.md`](CHANGELOG.md) a [`docs/milestones/`](docs/milestones/).
 
 ## Požiadavky
@@ -36,6 +36,17 @@ databáza `app.db` v `AppDataLocation`, konfigurácia `config.json` v `AppConfig
 (schéma: [`resources/config/config.schema.json`](resources/config/config.schema.json)).
 Každý kľúč sa dá prepísať premennou prostredia, napr. `ORCHESTRA_LOGGING__LEVEL=debug`,
 `ORCHESTRA_LIMITS__MAX_AGENTS=4`. API kľúče sa nikdy neukladajú do configu, iba do OS keychainu.
+
+## Klávesové skratky
+
+| Skratka | Akcia |
+|---|---|
+| Ctrl+N | nový chat |
+| Ctrl+F | vyhľadávanie v histórii |
+| Ctrl+. | skryť/zobraziť pravý panel |
+| Ctrl+Shift+K | kill switch |
+| Enter / Shift+Enter | odoslať / nový riadok |
+| Esc | zastaviť generovanie |
 
 ## Dokumentácia
 

@@ -164,6 +164,9 @@
         "exclude": {
           "name": "^ui\\."
         }
+      },
+      "environment": {
+        "TSAN_OPTIONS": "suppressions=${sourceDir}/tests/tsan.supp"
       }
     },
     {
@@ -194,6 +197,9 @@
         "exclude": {
           "name": "^ui\\."
         }
+      },
+      "environment": {
+        "TSAN_OPTIONS": "suppressions=${sourceDir}/tests/tsan.supp"
       }
     }
   ]

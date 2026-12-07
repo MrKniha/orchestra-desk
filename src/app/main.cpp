@@ -2,12 +2,13 @@
 #include <QCommandLineParser>
 
 #include "od/core/BuildInfo.hpp"
-#include "od/ui/MainWindow.hpp"
 
 #include "AppContext.hpp"
+#include "Shell.hpp"
 
 int main(int argc, char* argv[]) {
   QApplication app(argc, argv);
+  QApplication::setOrganizationName(QStringLiteral("OrchestraDesk"));
   QApplication::setApplicationName(
       QString::fromUtf8(od::core::build::kAppId.data(), static_cast<qsizetype>(od::core::build::kAppId.size())));
   QApplication::setApplicationDisplayName(
@@ -35,9 +36,7 @@ int main(int argc, char* argv[]) {
   options.profile = parser.value(profile).toStdString();
   od::app::AppContext context(std::move(options));
 
-  od::ui::MainWindow window;
-  QObject::connect(&window, &od::ui::MainWindow::killSwitchRequested, &app,
-                   [&context] { context.logger()->warn("kill switch pressed (no agents yet, M4)"); });
-  window.show();
+  od::app::Shell shell(context);
+  shell.show();
   return QApplication::exec();
 }
