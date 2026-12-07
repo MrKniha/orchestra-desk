@@ -259,8 +259,9 @@ class M2WidgetsTest : public QObject {
     // QTest::keyClicks only supports ASCII, so type ASCII and finish with a non-ASCII edit.
     QTest::keyClicks(w.sidebar()->searchField(), QStringLiteral("kluc"));
     w.sidebar()->searchField()->setText(QStringLiteral("kľúč"));
-    QCOMPARE(spy.count(), 0);      // nothing until the debounce fires
-    QTRY_COMPARE(spy.count(), 1);  // _WITH_TIMEOUT trips -Wconversion on Qt 6.8
+    QCOMPARE(spy.count(), 0);  // nothing until the debounce fires
+    QVERIFY(spy.wait(2000));   // QTRY_* trip -Wconversion on Qt 6.8
+    QCOMPARE(spy.count(), 1);
     QCOMPARE(spy.at(0).at(0).toString(), QStringLiteral("kľúč"));
   }
 
@@ -276,7 +277,8 @@ class M2WidgetsTest : public QObject {
       model.appendDelta(QStringLiteral("a1"), QStringLiteral("x"));
     }
     QCOMPARE(changed.count(), 0);
-    QTRY_COMPARE(changed.count(), 1);  // _WITH_TIMEOUT trips -Wconversion on Qt 6.8
+    QVERIFY(changed.wait(1000));
+    QCOMPARE(changed.count(), 1);
     QCOMPARE(model.data(model.index(0), od::app::ChatModel::TextRole).toString(), QString(200, QChar(u'x')));
     model.appendDelta(QStringLiteral("missing"), QStringLiteral("y"));  // ignored, no crash
   }
