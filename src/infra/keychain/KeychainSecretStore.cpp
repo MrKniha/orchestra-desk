@@ -3,7 +3,7 @@
 #if __has_include(<qt6keychain/keychain.h>)
 #include <qt6keychain/keychain.h>  // installed package
 #else
-#include <keychain.h>  // FetchContent build tree
+#include <qtkeychain/keychain.h>  // FetchContent build tree (ADR-0005)
 #endif
 
 namespace od::infra::keychain {
