@@ -1,0 +1,30 @@
+{
+  "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg.schema.json",
+  "name": "orchestra-desk",
+  "version-semver": "0.1.0",
+  "description": "Native C++/Qt desktop AI assistant with projects, agents, skills and MCP.",
+  "builtin-baseline": "9eec002df1cd109f8f104cd966a763daf9751489",
+  "dependencies": [
+    "fmt",
+    "spdlog",
+    "nlohmann-json",
+    "json-schema-validator",
+    {
+      "name": "sqlite3",
+      "features": [
+        "fts5"
+      ]
+    }
+  ],
+  "features": {
+    "tests": {
+      "description": "Build unit, integration and UI tests",
+      "dependencies": [
+        "gtest"
+      ]
+    }
+  },
+  "default-features": [
+    "tests"
+  ]
+}

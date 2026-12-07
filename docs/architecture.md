@@ -1,0 +1,132 @@
+# Orchestra Desk – architektúra
+
+Stav: **M1 – storage a konfigurácia**. Dokument sa aktualizuje po každom milníku.
+
+## 1. Prehľad
+
+Orchestra Desk je natívna desktopová aplikácia AI asistenta v C++20 a Qt 6 Widgets.
+Celé UI aj logika sú v C++ (žiadne QML, JS, webview ani Python, viď ADR-0001).
+
+## 2. Vrstvy
+
+```mermaid
+flowchart TD
+    ui["ui (Qt Widgets)<br/>MainWindow, Sidebar, ChatView, ActivityPanel, MascotWidget"]
+    app["app (executable)<br/>main(), AppContext, bootstrap, view-modely"]
+    core["core (static lib, bez Qt Widgets)<br/>chat, providers, skills, mcp, tools, permissions,<br/>audit, config, storage, projects, agents,<br/>orchestrator, scheduler, artifacts, bus, events"]
+    infra["infra (static lib)<br/>db, net, process, sandbox, fs, keychain, updater, logging"]
+    app --> ui
+    app --> core
+    app --> infra
+    ui --> core
+    infra --> core
+```
+
+Pravidlá závislostí:
+
+- `core` závisí iba na štandardnej knižnici, Qt Core a čistých knižniciach (nlohmann/json, …). Nikdy nie na Qt Widgets.
+- `infra` implementuje rozhrania z `core` (napr. `IModelProvider` cez Qt Network, `ISandbox` cez OS API).
+- `ui` pozná iba `core` typy a view-modely. Nikdy nevolá `infra` priamo.
+- `app` je jediné miesto, kde sa vrstvy skladajú (`AppContext`, dependency injection cez konštruktory).
+
+## 3. Moduly
+
+| Vrstva | Modul | Kľúčové typy | Milník |
+|---|---|---|---|
+| ui | okná, panely | `MainWindow`, `Sidebar`, `ChatView`, `ActivityPanel`, `AgentGraphView`, `TaskBoardView`, `SettingsDialog`, `PermissionDialog` | M2, M4, M9 |
+| ui | mascot | `MascotWidget`, `MascotAnimator`, `MascotStateMapper` | M2, M9 |
+| core | chat | `Conversation`, `Message`, `ContentBlock`, `ChatService` | M2 |
+| core | providers | `IModelProvider`, `ModelRequest`, `StreamEvent`, `ProviderRegistry` | M3 |
+| core | skills | `Skill`, `SkillManifest`, `SkillRegistry`, `SkillValidator` | M6 |
+| core | mcp | `McpServerConfig`, `McpConnection`, `IMcpTransport`, `JsonRpcSession` | M5 |
+| core | tools | `ITool`, `ToolCall`, `ToolResult`, `ToolExecutor` | M4 |
+| core | permissions | `PermissionPolicy`, `PermissionRequest`, `Grant`, `PermissionEngine` | M4 |
+| core | audit | `AuditEntry`, `AuditLog`, `AuditVerifier` | M4 |
+| core | config | `ConfigStore` (+ `config.schema.json`), `ISecretStore` | **M1** |
+| core | storage | `Database`, `Migration`, `*Repository` | M1 |
+| core | projects | `Project`, `ProjectManager`, `ProjectExporter` | M7 |
+| core | agents | `Agent`, `AgentRuntime`, `AgentState`, `AgentBudget` | M8 |
+| core | orchestrator | `Orchestrator`, `Plan`, `OrchestratorTools` | M8 |
+| core | scheduler | `Task`, `TaskGraph`, `TaskScheduler` | M8 |
+| core | artifacts | `Artifact`, `ArtifactVersion`, `ArtifactStore` | M7 |
+| core | bus | `AgentMessage`, `Mailbox`, `AgentBus`, `HandoffPrompt` | M8 |
+| core | events | `EventBus`, `ActivityEvent` | **M1** |
+| core | util | `IClock`, `UuidV7Generator`, `writeFileAtomic` | **M1** |
+| infra | db | `Database`, `Statement`, `Transaction`, `migrate`, `DbWriteQueue`, `ActivityRepository` | **M1** |
+| infra | net | SSE/NDJSON parsery, HTTP klient | M3 |
+| infra | process, sandbox | `ISandbox`, `SandboxProfile`, `SandboxedProcess` | M4 |
+| infra | keychain | `KeychainSecretStore` (QtKeychain) | **M1** |
+| infra | updater | `UpdateChecker`, `UpdateManifest`, `SignatureVerifier` | M11 |
+| infra | logging | `Log`, `Redactor`, `RedactingSink` | **M0** |
+
+## 4. Rozloženie repozitára
+
+```
+include/od/<vrstva>/<modul>/*.hpp   verejné rozhrania
+src/<vrstva>/<modul>/*.cpp          implementácia
+src/app/                            main(), AppContext
+tests/{unit,integration,ui,fuzz,security,fixtures,mock_mcp_server,mock_provider}
+docs/{architecture.md, adr/, milestones/}
+packaging/{windows,linux,macos}
+```
+
+## 5. Vlákna (ADR-0002)
+
+```mermaid
+flowchart LR
+    GUI["GUI vlákno<br/>iba UI, nikdy neblokuje"]
+    NET["Sieťové vlákno<br/>QNetworkAccessManager"]
+    DBW["DB zápisové vlákno<br/>fronta, dávky 50 ms / 100 eventov"]
+    DBR["DB čítania<br/>connection pool"]
+    AG["Agenti<br/>QThreadPool, stavové automaty"]
+    PR["Procesy<br/>QProcess + sandbox"]
+    AG -- QueuedConnection --> GUI
+    NET -- QueuedConnection --> AG
+    AG -- fronta --> DBW
+    GUI -- async dopyt --> DBR
+    AG --> PR
+```
+
+## 6. Event-sourced observability (ADR-0003)
+
+Každá akcia sa emituje ako `ActivityEvent` na `EventBus`. Bus ju (1) perzistuje append-only do SQLite,
+(2) doručí odberateľom (Activity Timeline, maskot, stavový riadok) cez `Qt::QueuedConnection`.
+Audit log je samostatná append-only tabuľka s SHA-256 hash chainom; záznamy vznikajú z vybraných eventov.
+
+```mermaid
+sequenceDiagram
+    participant A as Agent / ToolExecutor / MCP
+    participant B as EventBus
+    participant D as DB writer
+    participant U as UI (Timeline, Mascot)
+    A->>B: publish(ActivityEvent)
+    B->>D: enqueue (append-only)
+    B-->>U: queued signal
+```
+
+## 7. Logging a tajomstvá (M0)
+
+- `od::infra::Log::init()` nastaví spdlog s rotujúcim súborom (10 × 10 MB) v `AppDataLocation/logs` a konzolou.
+- Každý sink je obalený `RedactingSink`, ktorý pred zápisom prepustí správu cez `Redactor`
+  (API kľúče `sk-…`, `sk-ant-…`, `Authorization`/`Bearer`, `token`, `password`, `api_key`, `secret`).
+- Technické logy sú oddelené od audit logu.
+
+## 8. AppContext
+
+`AppContext` je jediný zdokumentovaný „koreň“ objektového grafu. Vytvára sa v `main()` a vlastní služby
+(logging, neskôr DB, EventBus, ProviderRegistry, …). Nie je to globálny singleton: služby dostávajú závislosti
+cez konštruktory a `AppContext` sa nikde nečíta cez statický prístupový bod.
+
+## 9. Storage a konfigurácia (M1, ADR-0006)
+
+```mermaid
+flowchart LR
+    P["Producent (agent, tool, UI)"] -- publish --> EB["EventBus<br/>id UUIDv7, μs čas, redakcia"]
+    EB -- sink: post(job) --> Q["DbWriteQueue<br/>1 vlákno, dávky 100 / 50 ms"]
+    Q --> DB[("app.db (WAL)<br/>events append-only")]
+    EB -- published (queued) --> UI["Timeline / maskot / stavový riadok"]
+```
+
+Konfigurácia: `defaults (embedded) < config.json < projekt (M7) < ORCHESTRA_* < CLI`. Každá vrstva sa validuje
+proti `resources/config/config.schema.json`. Schéma aj defaulty sa pri builde vkladajú do binárky (`cmake/OdEmbed.cmake`).
+Tajomstvá idú iba cez `ISecretStore` (OS keychain).

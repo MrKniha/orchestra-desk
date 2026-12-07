@@ -1,0 +1,91 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://orchestra-desk.app/schemas/config.schema.json",
+  "title": "Orchestra Desk configuration",
+  "description": "Global config.json. Secrets are never stored here: API keys live in the OS keychain.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version"],
+  "properties": {
+    "version": { "type": "integer", "minimum": 1 },
+    "general": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "language": { "enum": ["sk", "en"] },
+        "startMinimized": { "type": "boolean" }
+      }
+    },
+    "appearance": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "theme": { "enum": ["system", "light", "dark"] },
+        "density": { "enum": ["compact", "comfortable"] },
+        "fontScale": { "type": "number", "minimum": 0.5, "maximum": 3.0 },
+        "reducedMotion": { "enum": ["system", "on", "off"] }
+      }
+    },
+    "logging": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "level": { "enum": ["trace", "debug", "info", "warn", "error", "critical", "off"] }
+      }
+    },
+    "projects": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "root": { "type": "string", "description": "Empty = Documents/OrchestraDesk/Projects" }
+      }
+    },
+    "security": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "allowUnsandboxedExecution": { "type": "boolean" },
+        "permissionTimeoutSec": { "type": "integer", "minimum": 0, "description": "0 = never time out" },
+        "loadRemoteImages": { "type": "boolean" }
+      }
+    },
+    "limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxAgents": { "type": "integer", "minimum": 1, "maximum": 64 },
+        "maxParallelTasks": { "type": "integer", "minimum": 1, "maximum": 64 },
+        "maxAgentDepth": { "type": "integer", "minimum": 1, "maximum": 8 },
+        "maxToolCallsPerAgent": { "type": "integer", "minimum": 1 },
+        "maxAgentMinutes": { "type": "integer", "minimum": 1 },
+        "maxTokensPerAgent": { "type": "integer", "minimum": 1000 },
+        "toolCallsPerMinute": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "mcp": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "connectOnProjectOpen": { "type": "boolean" },
+        "initializeTimeoutSec": { "type": "integer", "minimum": 1 },
+        "toolCallTimeoutSec": { "type": "integer", "minimum": 1 },
+        "maxResponseBytes": { "type": "integer", "minimum": 1024 }
+      }
+    },
+    "updates": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "channel": { "enum": ["stable", "beta"] },
+        "autoCheck": { "type": "boolean" }
+      }
+    },
+    "telemetry": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" }
+      }
+    }
+  }
+}

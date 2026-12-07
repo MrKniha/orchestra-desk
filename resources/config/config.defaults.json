@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "general": { "language": "sk", "startMinimized": false },
+  "appearance": { "theme": "system", "density": "comfortable", "fontScale": 1.0, "reducedMotion": "system" },
+  "logging": { "level": "info" },
+  "projects": { "root": "" },
+  "security": { "allowUnsandboxedExecution": false, "permissionTimeoutSec": 0, "loadRemoteImages": false },
+  "limits": {
+    "maxAgents": 8,
+    "maxParallelTasks": 4,
+    "maxAgentDepth": 2,
+    "maxToolCallsPerAgent": 200,
+    "maxAgentMinutes": 30,
+    "maxTokensPerAgent": 500000,
+    "toolCallsPerMinute": 60
+  },
+  "mcp": { "connectOnProjectOpen": true, "initializeTimeoutSec": 30, "toolCallTimeoutSec": 120, "maxResponseBytes": 10485760 },
+  "updates": { "channel": "stable", "autoCheck": true },
+  "telemetry": { "enabled": false }
+}
