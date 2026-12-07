@@ -155,9 +155,13 @@ Sidebar::Sidebar(QWidget* parent)
   layout->addWidget(results_, 1);
 
   auto* footer = new QHBoxLayout;
+  auto* settingsButton = new QPushButton(tr("Settings"), this);
+  settingsButton->setAccessibleName(tr("Settings"));
+  settingsButton->setToolTip(tr("Settings (Ctrl+,)"));
+  connect(settingsButton, &QPushButton::clicked, this, &Sidebar::settingsRequested);
+  footer->addWidget(settingsButton);
   for (const auto& [label, tip] :
-       {std::pair{tr("Settings"), tr("Settings arrive in M3")}, std::pair{tr("Skills"), tr("Skills arrive in M6")},
-        std::pair{tr("MCP"), tr("MCP servers arrive in M5")}}) {
+       {std::pair{tr("Skills"), tr("Skills arrive in M6")}, std::pair{tr("MCP"), tr("MCP servers arrive in M5")}}) {
     auto* b = new QPushButton(label, this);
     b->setToolTip(tip);
     b->setAccessibleName(label);

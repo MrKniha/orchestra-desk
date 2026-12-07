@@ -6,6 +6,16 @@
   "type": "object",
   "additionalProperties": false,
   "required": ["version"],
+  "definitions": {
+    "endpoint": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "baseUrl": { "type": "string", "pattern": "^https?://" },
+        "model": { "type": "string" }
+      }
+    }
+  },
   "properties": {
     "version": { "type": "integer", "minimum": 1 },
     "general": {
@@ -70,6 +80,24 @@
         "initializeTimeoutSec": { "type": "integer", "minimum": 1 },
         "toolCallTimeoutSec": { "type": "integer", "minimum": 1 },
         "maxResponseBytes": { "type": "integer", "minimum": 1024 }
+      }
+    },
+    "providers": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "active": { "enum": ["anthropic", "openai", "ollama", "mock"] },
+        "systemPrompt": { "type": "string" },
+        "maxOutputTokens": { "type": "integer", "minimum": 0, "description": "0 = provider default" },
+        "contextBudgetTokens": { "type": "integer", "minimum": 0, "description": "0 = model context window" },
+        "anthropic": { "$ref": "#/definitions/endpoint" },
+        "openai": { "$ref": "#/definitions/endpoint" },
+        "ollama": { "$ref": "#/definitions/endpoint" },
+        "mock": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": { "scenario": { "type": "string", "description": "MockProvider scenario JSON; empty = echo" } }
+        }
       }
     },
     "updates": {

@@ -3,7 +3,7 @@
 Natívna desktopová aplikácia AI asistenta pre Windows, Linux a macOS v **C++20 a Qt 6 Widgets**.
 Projekty, orchestrátor a subagenti, Skills, MCP klient, prísny bezpečnostný model a maskot **Bystrík**.
 
-> Stav: **M2 – hlavné okno a chat**. Plán milníkov je v [`docs/architecture.md`](docs/architecture.md),
+> Stav: **M3 – model provideri a streaming**. Plán milníkov je v [`docs/architecture.md`](docs/architecture.md),
 > priebeh v [`CHANGELOG.md`](CHANGELOG.md) a [`docs/milestones/`](docs/milestones/).
 
 ## Požiadavky
@@ -23,7 +23,8 @@ ctest --preset dev-debug
 
 Release: `cmake --preset release && cmake --build --preset release`.
 
-Presety: `dev-debug`, `dev-asan`, `dev-tsan`, `release`, `ci-linux`, `ci-windows`, `ci-macos`, `ci-asan`, `ci-tsan`.
+Presety: `dev-debug`, `dev-asan`, `dev-tsan`, `release`, `ci-linux`, `ci-windows`, `ci-macos`, `ci-asan`, `ci-tsan`,
+`ci-fuzz` (Clang, libFuzzer ciele pre SSE/NDJSON parsery a dekodéry providerov).
 
 ## Spustenie
 
@@ -37,6 +38,19 @@ databáza `app.db` v `AppDataLocation`, konfigurácia `config.json` v `AppConfig
 Každý kľúč sa dá prepísať premennou prostredia, napr. `ORCHESTRA_LOGGING__LEVEL=debug`,
 `ORCHESTRA_LIMITS__MAX_AGENTS=4`. API kľúče sa nikdy neukladajú do configu, iba do OS keychainu.
 
+## Provideri
+
+V **Settings** (Ctrl+, alebo tlačidlo v sidebare) sa vyberá aktívny provider, endpoint, model a API kľúč:
+
+| Provider | Predvolený endpoint | Kľúč |
+|---|---|---|
+| Anthropic | `https://api.anthropic.com` (model `claude-opus-5-5`) | áno |
+| OpenAI-kompatibilný (OpenAI, LM Studio, vLLM…) | `https://api.openai.com/v1` | podľa servera |
+| Ollama | `http://localhost:11434` | nie |
+| Mock | bez siete, echo alebo scenár `providers.mock.scenario` | nie |
+
+Endpoint musí byť `https`, `http` je povolené iba pre localhost. Kľúč ide iba do OS keychainu.
+
 ## Klávesové skratky
 
 | Skratka | Akcia |
@@ -44,7 +58,8 @@ Každý kľúč sa dá prepísať premennou prostredia, napr. `ORCHESTRA_LOGGING
 | Ctrl+N | nový chat |
 | Ctrl+F | vyhľadávanie v histórii |
 | Ctrl+. | skryť/zobraziť pravý panel |
-| Ctrl+Shift+K | kill switch |
+| Ctrl+Shift+K | kill switch (zastaví aj všetky streamy) |
+| Ctrl+, | nastavenia |
 | Enter / Shift+Enter | odoslať / nový riadok |
 | Esc | zastaviť generovanie |
 

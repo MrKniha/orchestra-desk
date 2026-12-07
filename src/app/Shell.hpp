@@ -13,6 +13,7 @@ namespace od::app {
 
 class AppContext;
 class ChatController;
+class ProviderService;
 
 // Composes the UI with the app-layer controllers (the only place ui and app meet).
 class Shell final : public QObject {
@@ -25,15 +26,19 @@ class Shell final : public QObject {
   [[nodiscard]] ui::MainWindow& window() noexcept { return *window_; }
   [[nodiscard]] ChatController& chat() noexcept { return *chat_; }
   [[nodiscard]] ui::ThemeManager& theme() noexcept { return *theme_; }
+  [[nodiscard]] ProviderService& providers() noexcept { return *providers_; }
+  void openSettings();
 
   void show();
 
  private:
   void persistConfig(const char* pointer, const QString& value);
+  void applyProvider();
 
   AppContext& context_;
   std::unique_ptr<ui::ThemeManager> theme_;
   std::unique_ptr<ChatController> chat_;
+  std::unique_ptr<ProviderService> providers_;
   std::unique_ptr<ui::MainWindow> window_;
 };
 

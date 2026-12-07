@@ -4,6 +4,16 @@ Formát podľa [Keep a Changelog](https://keepachangelog.com/), verzie podľa [S
 
 ## [Unreleased]
 
+### M3 – Model provideri a streaming
+- `IModelProvider`, `StreamEvent`, `ProviderRegistry`; retry s exponenciálnym backoffom, jitterom a `Retry-After`,
+  iba pred prvou doručenou udalosťou. Orezanie histórie na rozpočet kontextu.
+- Sieťové vlákno s `QtHttpClient`, SSE (WHATWG) a NDJSON parsery, fuzz ciele pre libFuzzer (preset `ci-fuzz`, CI 60 s/cieľ).
+- Adaptéry Anthropic Messages, OpenAI-kompatibilné API, Ollama a mock provider zo scenára JSON.
+- Streamovanie odpovede do chatu, zastavenie (Esc, ■, kill switch), zrozumiteľné chyby, stavy maskota.
+- Dialóg nastavení (Ctrl+,): provider, endpoint, model s načítaním zoznamu, API kľúč iba v OS keychaine, systémový prompt.
+- Endpointy iba https (http iba loopback). Thinking obsah sa nikdy nezobrazuje ani neukladá.
+- `od::core::util::Inbox` na odovzdávanie medzi vláknami, viditeľné pre TSan. ADR-0007.
+
 ### M2 – Hlavné okno a chat
 - Konverzácie ako strom správ (vetvy pri úprave a regenerácii), migrácia `app.db` v2, FTS5 vyhľadávanie
   s ignorovaním diakritiky, read-only connection pool mimo GUI vlákna.

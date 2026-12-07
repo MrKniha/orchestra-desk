@@ -1,0 +1,2 @@
+{"model":"m","message":{"content":"a","tool_calls":[{"function":{"name":"f","arguments":{}}}]},"done":false}
+{"done":true}

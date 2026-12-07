@@ -83,6 +83,12 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   connect(toggleRight, &QAction::triggered, this, &MainWindow::toggleRightPanel);
   addAction(toggleRight);
 
+  auto* settings = new QAction(tr("Settings"), this);
+  settings->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_Comma));
+  connect(settings, &QAction::triggered, this, &MainWindow::settingsRequested);
+  addAction(settings);
+  connect(sidebar_, &Sidebar::settingsRequested, this, &MainWindow::settingsRequested);
+
   auto* focusSearch = new QAction(tr("Search"), this);
   focusSearch->setShortcut(QKeySequence::Find);
   connect(focusSearch, &QAction::triggered, this, [this] { sidebar_->searchField()->setFocus(); });
@@ -149,6 +155,21 @@ void MainWindow::setTokens(const DesignTokens& tokens) {
   for (auto* m : {sidebar_->mascot(), bigMascot_, statusMascot_}) {
     m->setTokens(tokens);
   }
+}
+
+void MainWindow::setModelLabel(const QString& text) {
+  modelLabel_->setText(text);
+  modelLabel_->setAccessibleName(tr("Model: %1").arg(text));
+}
+
+void MainWindow::setAssistantState(MascotState state) {
+  for (auto* m : {statusMascot_, sidebar_->mascot()}) {
+    m->animator().setState(state);
+  }
+}
+
+void MainWindow::showNotice(const QString& text, int timeoutMs) {
+  statusBar()->showMessage(text, timeoutMs);
 }
 
 void MainWindow::showEmptyState(bool empty) {

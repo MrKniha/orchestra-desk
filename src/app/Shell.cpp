@@ -4,7 +4,9 @@
 #include <QSplitter>
 #include <QThreadPool>
 
+#include "od/core/providers/Provider.hpp"
 #include "od/ui/MainWindow.hpp"
+#include "od/ui/SettingsDialog.hpp"
 #include "od/ui/Sidebar.hpp"
 #include "od/ui/chat/ChatView.hpp"
 #include "od/ui/chat/Composer.hpp"
@@ -13,6 +15,7 @@
 
 #include "AppContext.hpp"
 #include "ChatController.hpp"
+#include "ProviderService.hpp"
 
 namespace od::app {
 
@@ -22,6 +25,7 @@ Shell::Shell(AppContext& context, QObject* parent)
       theme_(std::make_unique<ui::ThemeManager>()),
       chat_(std::make_unique<ChatController>(context.dbWriter(), context.dbReader(), context.eventBus(),
                                              context.clock(), context.ids())),
+      providers_(std::make_unique<ProviderService>(context)),
       window_(std::make_unique<ui::MainWindow>()) {
   auto& w = *window_;
   auto& c = *chat_;
@@ -64,8 +68,32 @@ Shell::Shell(AppContext& context, QObject* parent)
   });
   connect(&c, &ChatController::storageError, this,
           [this](const QString& e) { context_.logger()->error("storage: {}", e.toStdString()); });
-  connect(&w, &ui::MainWindow::killSwitchRequested, this,
-          [this] { context_.logger()->warn("kill switch pressed (no agents yet, M4)"); });
+  // Model answers (M3).
+  connect(providers_.get(), &ProviderService::changed, this, &Shell::applyProvider);
+  connect(providers_.get(), &ProviderService::problem, this, [this](const QString& m) { window_->showNotice(m); });
+  connect(w.composer(), &ui::Composer::stopRequested, &c, &ChatController::stopGeneration);
+  connect(&c, &ChatController::generatingChanged, this, [this](bool generating) {
+    window_->composer()->setGenerating(generating);
+    window_->setAssistantState(generating ? ui::MascotState::Thinking : ui::MascotState::Idle);
+  });
+  connect(&c, &ChatController::firstTokenReceived, this,
+          [this] { window_->setAssistantState(ui::MascotState::Working); });
+  connect(&c, &ChatController::generationError, this, [this](const QString& message) {
+    window_->showNotice(message, 15000);
+    window_->setAssistantState(ui::MascotState::Error);
+  });
+  connect(&c, &ChatController::contextTruncated, this, [this](int dropped) {
+    window_->showNotice(tr("Context truncated: %n older message(s) were not sent to the model.", nullptr, dropped));
+  });
+  connect(&w, &ui::MainWindow::settingsRequested, this, &Shell::openSettings);
+  connect(&w, &ui::MainWindow::killSwitchRequested, this, [this] {
+    context_.logger()->warn("kill switch: stopping all model requests");
+    chat_->stopGeneration();
+    context_.providers().cancelAll();
+    window_->showNotice(tr("Kill switch: all requests stopped."));
+  });
+  applyProvider();
+  providers_->loadKeys();
 
   // Splitter widths survive restarts (spec 5.1).
   QSettings settings;
@@ -80,6 +108,29 @@ Shell::~Shell() = default;
 
 void Shell::show() {
   window_->show();
+}
+
+void Shell::applyProvider() {
+  chat_->setProvider(providers_->activeProvider(), providers_->activeModel());
+  chat_->setGenerationOptions({providers_->systemPrompt(), providers_->maxOutputTokens(), providers_->contextBudget()});
+  window_->setModelLabel(providers_->label());
+}
+
+void Shell::openSettings() {
+  auto* dialog = new ui::SettingsDialog(providers_->forms(),
+                                        QString::fromStdString(context_.config().get<std::string>("/providers/active")),
+                                        QString::fromStdString(providers_->systemPrompt()), window_.get());
+  dialog->setAttribute(Qt::WA_DeleteOnClose);
+  connect(dialog, &ui::SettingsDialog::modelsRequested, this,
+          [this, dialog](const QString& id, const QString& baseUrl, const QString& key) {
+            providers_->listModels(id, baseUrl, key, dialog, [dialog, id](const QStringList& models, const QString& e) {
+              dialog->setModels(id, models, e);
+            });
+          });
+  connect(dialog, &QDialog::accepted, this, [this, dialog] {
+    providers_->apply(dialog->activeProvider(), dialog->providers(), dialog->keyChanges(), dialog->systemPrompt());
+  });
+  dialog->open();
 }
 
 void Shell::persistConfig(const char* pointer, const QString& value) {

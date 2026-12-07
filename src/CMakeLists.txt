@@ -9,8 +9,14 @@ add_library(od_core STATIC
   core/events/EventBus.cpp
   core/util/Uuid.cpp
   core/util/AtomicFile.cpp
+  ${PROJECT_SOURCE_DIR}/include/od/core/util/Inbox.hpp
+  core/util/Inbox.cpp
   core/config/ConfigStore.cpp
-  core/chat/Chat.cpp)
+  core/chat/Chat.cpp
+  core/providers/Provider.cpp
+  core/providers/Retry.cpp
+  core/providers/Context.cpp
+  core/providers/MockProvider.cpp)
 add_library(od::core ALIAS od_core)
 target_include_directories(od_core PUBLIC
   ${PROJECT_SOURCE_DIR}/include
@@ -30,22 +36,28 @@ add_library(od_infra STATIC
   infra/db/ActivityRepository.cpp
   infra/db/ConversationRepository.cpp
   infra/db/DbReadPool.cpp
-  infra/keychain/KeychainSecretStore.cpp)
+  infra/keychain/KeychainSecretStore.cpp
+  infra/net/StreamParsers.cpp
+  infra/net/HttpClient.cpp
+  infra/providers/Adapters.cpp
+  infra/providers/HttpModelProvider.cpp)
 add_library(od::infra ALIAS od_infra)
 target_link_libraries(od_infra
-  PUBLIC od::core spdlog::spdlog Qt6::Core
+  PUBLIC od::core spdlog::spdlog Qt6::Core Qt6::Network
   PRIVATE SQLite::SQLite3 ${OD_KEYCHAIN_TARGET} od::options)
 
 # ui: Qt Widgets.
 add_library(od_ui STATIC
   ${PROJECT_SOURCE_DIR}/include/od/ui/MainWindow.hpp
   ${PROJECT_SOURCE_DIR}/include/od/ui/Sidebar.hpp
+  ${PROJECT_SOURCE_DIR}/include/od/ui/SettingsDialog.hpp
   ${PROJECT_SOURCE_DIR}/include/od/ui/theme/Theme.hpp
   ${PROJECT_SOURCE_DIR}/include/od/ui/mascot/Mascot.hpp
   ${PROJECT_SOURCE_DIR}/include/od/ui/chat/ChatView.hpp
   ${PROJECT_SOURCE_DIR}/include/od/ui/chat/Composer.hpp
   ui/MainWindow.cpp
   ui/Sidebar.cpp
+  ui/SettingsDialog.cpp
   ui/theme/Theme.cpp
   ui/mascot/Mascot.cpp
   ui/markdown/CodeTokenizer.cpp
@@ -60,7 +72,8 @@ add_library(od_app STATIC
   app/AppContext.cpp
   app/ChatModels.cpp
   app/ChatController.cpp
-  app/Shell.cpp)
+  app/Shell.cpp
+  app/ProviderService.cpp)
 add_library(od::app ALIAS od_app)
 target_include_directories(od_app PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/app)
 target_link_libraries(od_app PUBLIC od::core od::infra od::ui Qt6::Widgets PRIVATE od::options)
