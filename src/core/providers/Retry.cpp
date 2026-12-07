@@ -2,10 +2,10 @@
 
 #include <algorithm>
 #include <cctype>
-#include <charconv>
 #include <cmath>
 #include <string>
 
+#include <QByteArray>
 #include <QDateTime>
 #include <QString>
 
@@ -45,9 +45,12 @@ std::optional<std::chrono::milliseconds> parseRetryAfter(std::string_view value,
     return std::nullopt;
   }
   if (std::isdigit(static_cast<unsigned char>(value.front())) != 0) {
-    double seconds = 0;
-    const auto [end, ec] = std::from_chars(value.data(), value.data() + value.size(), seconds);
-    if (ec != std::errc{} || end != value.data() + value.size() || seconds < 0 || seconds > 86400) {
+    // Digits with an optional fraction only. Not std::from_chars: Apple's libc++ has no floating-point overload.
+    const bool plain = std::all_of(value.begin(), value.end(),
+                                   [](char c) { return std::isdigit(static_cast<unsigned char>(c)) != 0 || c == '.'; });
+    bool ok = false;
+    const double seconds = QByteArray(value.data(), static_cast<qsizetype>(value.size())).toDouble(&ok);
+    if (!plain || !ok || seconds < 0 || seconds > 86400) {
       return std::nullopt;
     }
     return std::chrono::milliseconds(static_cast<std::int64_t>(seconds * 1000.0));
