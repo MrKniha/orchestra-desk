@@ -95,6 +95,15 @@
         "CMAKE_BUILD_TYPE": "Debug",
         "OD_ENABLE_TSAN": "ON"
       }
+    },
+    {
+      "name": "ci-fuzz",
+      "inherits": "ci-base",
+      "displayName": "CI libFuzzer (Clang)",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "OD_BUILD_FUZZERS": "ON"
+      }
     }
   ],
   "buildPresets": [
@@ -133,6 +142,15 @@
     {
       "name": "ci-tsan",
       "configurePreset": "ci-tsan"
+    },
+    {
+      "name": "ci-fuzz",
+      "configurePreset": "ci-fuzz",
+      "targets": [
+        "od_fuzz_sse",
+        "od_fuzz_ndjson",
+        "od_fuzz_provider_stream"
+      ]
     }
   ],
   "testPresets": [
@@ -166,7 +184,7 @@
         }
       },
       "environment": {
-        "TSAN_OPTIONS": "suppressions=${sourceDir}/tests/tsan.supp"
+        "TSAN_OPTIONS": "suppressions=${sourceDir}/tests/tsan.supp:ignore_noninstrumented_modules=1"
       }
     },
     {
@@ -199,7 +217,7 @@
         }
       },
       "environment": {
-        "TSAN_OPTIONS": "suppressions=${sourceDir}/tests/tsan.supp"
+        "TSAN_OPTIONS": "suppressions=${sourceDir}/tests/tsan.supp:ignore_noninstrumented_modules=1"
       }
     }
   ]

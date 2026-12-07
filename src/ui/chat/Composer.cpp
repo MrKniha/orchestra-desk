@@ -43,10 +43,16 @@ Composer::Composer(QWidget* parent) : QWidget(parent), edit_(new ComposerEdit(th
 
   connect(edit_, &ComposerEdit::submitRequested, this, &Composer::submit);
   connect(edit_, &ComposerEdit::stopRequested, this, &Composer::stopRequested);
-  connect(send_, &QPushButton::clicked, this, &Composer::submit);
+  connect(send_, &QPushButton::clicked, this, [this] {
+    if (generating_) {
+      emit stopRequested();
+    } else {
+      submit();
+    }
+  });
   connect(edit_, &QPlainTextEdit::textChanged, this, [this] {
     const bool has = !edit_->toPlainText().trimmed().isEmpty();
-    send_->setEnabled(has);
+    send_->setEnabled(has || generating_);
     emit typingChanged(has);
     updateHeight();
   });
@@ -63,9 +69,17 @@ void Composer::setEditing(const QString& messageId) {
   editing_ = messageId;
 }
 
+void Composer::setGenerating(bool generating) {
+  generating_ = generating;
+  send_->setText(generating ? QStringLiteral("■") : QStringLiteral("▶"));
+  send_->setAccessibleName(generating ? tr("Stop") : tr("Send"));
+  send_->setToolTip(generating ? tr("Stop generating (Esc)") : tr("Send (Enter)"));
+  send_->setEnabled(generating || !edit_->toPlainText().trimmed().isEmpty());
+}
+
 void Composer::submit() {
   const QString text = edit_->toPlainText();
-  if (text.trimmed().isEmpty()) {
+  if (text.trimmed().isEmpty() || generating_) {
     return;
   }
   if (editing_.isEmpty()) {

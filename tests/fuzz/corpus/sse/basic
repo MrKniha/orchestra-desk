@@ -1,0 +1,7 @@
+event: message_start
+data: {"a":1}
+
+: c
+data: x
+data: y
+

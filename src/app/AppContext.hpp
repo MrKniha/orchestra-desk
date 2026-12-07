@@ -10,10 +10,12 @@
 #include "od/core/config/ConfigStore.hpp"
 #include "od/core/config/SecretStore.hpp"
 #include "od/core/events/EventBus.hpp"
+#include "od/core/providers/Provider.hpp"
 #include "od/core/util/Clock.hpp"
 #include "od/core/util/Uuid.hpp"
 #include "od/infra/db/DbReadPool.hpp"
 #include "od/infra/db/DbWriteQueue.hpp"
+#include "od/infra/net/HttpClient.hpp"
 
 namespace od::app {
 
@@ -56,6 +58,7 @@ class AppContext {
   [[nodiscard]] infra::db::DbReadPool& dbReader() noexcept { return *dbReader_; }
   [[nodiscard]] core::util::UuidV7Generator& ids() noexcept { return *ids_; }
   [[nodiscard]] const core::util::IClock& clock() const noexcept { return clock_; }
+  [[nodiscard]] core::providers::ProviderRegistry& providers() noexcept { return *providers_; }
 
  private:
   AppOptions options_;
@@ -71,6 +74,8 @@ class AppContext {
   std::unique_ptr<infra::db::DbWriteQueue> dbWriter_;
   std::unique_ptr<infra::db::DbReadPool> dbReader_;
   std::unique_ptr<core::events::EventBus> eventBus_;
+  std::unique_ptr<infra::net::QtHttpClient> httpClient_;  // network thread; outlives the providers
+  std::unique_ptr<core::providers::ProviderRegistry> providers_;
 };
 
 }  // namespace od::app

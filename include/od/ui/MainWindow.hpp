@@ -2,6 +2,7 @@
 
 #include <QMainWindow>
 
+#include "od/ui/mascot/Mascot.hpp"
 #include "od/ui/theme/Theme.hpp"
 
 class QAbstractItemModel;
@@ -31,6 +32,9 @@ class MainWindow final : public QMainWindow {
   void setChatModel(QAbstractItemModel* model);
   void setTokens(const DesignTokens& tokens);
   void showEmptyState(bool empty);
+  void setModelLabel(const QString& text);
+  void setAssistantState(MascotState state);                   // status bar and sidebar mascot
+  void showNotice(const QString& text, int timeoutMs = 8000);  // status bar message
 
   [[nodiscard]] QSplitter* splitter() const noexcept { return splitter_; }
   [[nodiscard]] Sidebar* sidebar() const noexcept { return sidebar_; }
@@ -47,6 +51,7 @@ class MainWindow final : public QMainWindow {
  signals:
   void killSwitchRequested();
   void newChatRequested();
+  void settingsRequested();
 
  private:
   QWidget* buildEmptyState();

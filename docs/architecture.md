@@ -36,7 +36,7 @@ Pravidlá závislostí:
 | ui | okná, panely | `MainWindow`, `Sidebar`, `ChatView`, `ActivityPanel`, `AgentGraphView`, `TaskBoardView`, `SettingsDialog`, `PermissionDialog` | M2, M4, M9 |
 | ui | mascot | `MascotWidget`, `MascotAnimator`, `paintMascot` (M2), `MascotStateMapper` (M9) | **M2**, M9 |
 | core | chat | `Message`, `ConversationSummary`, `SearchHit`, `toFtsQuery` | **M2** |
-| core | providers | `IModelProvider`, `ModelRequest`, `StreamEvent`, `ProviderRegistry` | M3 |
+| core | providers | `IModelProvider`, `ModelRequest`, `StreamEvent`, `ProviderRegistry`, `RetryPolicy`, `fitToContext`, `MockProvider` | **M3** |
 | core | skills | `Skill`, `SkillManifest`, `SkillRegistry`, `SkillValidator` | M6 |
 | core | mcp | `McpServerConfig`, `McpConnection`, `IMcpTransport`, `JsonRpcSession` | M5 |
 | core | tools | `ITool`, `ToolCall`, `ToolResult`, `ToolExecutor` | M4 |
@@ -51,10 +51,11 @@ Pravidlá závislostí:
 | core | artifacts | `Artifact`, `ArtifactVersion`, `ArtifactStore` | M7 |
 | core | bus | `AgentMessage`, `Mailbox`, `AgentBus`, `HandoffPrompt` | M8 |
 | core | events | `EventBus`, `ActivityEvent` | **M1** |
-| core | util | `IClock`, `UuidV7Generator`, `writeFileAtomic` | **M1** |
+| core | util | `IClock`, `UuidV7Generator`, `writeFileAtomic` (M1), `Inbox` (M3) | **M1**, **M3** |
 | infra | db | `Database`, `Statement`, `Transaction`, `migrate`, `DbWriteQueue`, `DbReadPool`, `ActivityRepository`, `ConversationRepository` | **M1**, **M2** |
 | ui | theme, markdown, chat | `ThemeManager`, `DesignTokens`, `renderMarkdown`, `ChatView`, `Composer`, `Sidebar` | **M2** |
-| infra | net | SSE/NDJSON parsery, HTTP klient | M3 |
+| infra | net | `SseParser`, `NdjsonParser`, `IHttpClient`, `QtHttpClient` | **M3** |
+| infra | providers | `ProtocolAdapter` (Anthropic, OpenAI, Ollama), `HttpModelProvider` | **M3** |
 | infra | process, sandbox | `ISandbox`, `SandboxProfile`, `SandboxedProcess` | M4 |
 | infra | keychain | `KeychainSecretStore` (QtKeychain) | **M1** |
 | infra | updater | `UpdateChecker`, `UpdateManifest`, `SignatureVerifier` | M11 |
@@ -151,3 +152,31 @@ flowchart LR
 - Fulltext: FTS5 `unicode61 remove_diacritics 2` nad správami aj názvami, udržiavaný triggermi.
 - Markdown: md4c → `QTextDocument` (bez HTML, bez externých zdrojov), dokumenty sa cacheujú v delegáte.
 - Schéma sa migruje synchrónne pri štarte v `AppContext` ešte pred spustením zápisového vlákna (ADR-0006).
+
+## 11. Provideri a streaming (M3, ADR-0007)
+
+```mermaid
+sequenceDiagram
+    participant CC as ChatController (GUI)
+    participant P as HttpModelProvider
+    participant N as od-network (QtHttpClient)
+    participant S as API
+    CC->>P: stream(request, context, onEvent)
+    P->>N: Inbox.post(startAttempt)
+    N->>S: POST (SSE / NDJSON)
+    S-->>N: chunky
+    N->>N: parser + ProtocolAdapter dekodér
+    N-->>CC: Inbox.post(StreamEvent[])
+    CC->>CC: delta do ChatModel, MessageEnd → uložiť
+```
+
+- Protokol (`ProtocolAdapter`) je čistý: request, dekodér streamu, zoznam modelov. Doprava, retry, zrušenie
+  a kľúč sú v `HttpModelProvider`.
+- Retry iba pred prvou doručenou udalosťou; `cancel()` je okamžitý (atomický príznak sa kontroluje aj na cieľovom
+  vlákne) a preruší HTTP spojenie.
+- Odovzdávanie medzi vláknami ide cez `Inbox` (fronta pod `std::mutex`, inbox zanikne s cieľovým objektom),
+  aby ho TSan videl aj s neinštrumentovaným Qt.
+- `ProviderService` (app) číta a píše kľúče cez `ISecretStore`, nastavenia cez `ConfigStore`; `Shell` napája
+  `SettingsDialog`, stop, kill switch a stavy maskota.
+- Fuzzing: `ci-fuzz` preset (Clang, `-fsanitize=fuzzer-no-link,address,undefined`), ciele `od_fuzz_sse`,
+  `od_fuzz_ndjson`, `od_fuzz_provider_stream`, korpus v `tests/fuzz/corpus/`.

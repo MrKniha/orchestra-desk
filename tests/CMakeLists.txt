@@ -15,7 +15,10 @@ add_executable(od_unit_tests
   unit/DbWriteQueueTest.cpp
   unit/ActivityStoreTest.cpp
   unit/ConfigStoreTest.cpp
-  unit/ConversationTest.cpp)
+  unit/ConversationTest.cpp
+  unit/StreamParsersTest.cpp
+  unit/ProvidersCoreTest.cpp
+  unit/AdaptersTest.cpp)
 target_link_libraries(od_unit_tests PRIVATE od::app od::infra od::core GTest::gtest GTest::gtest_main od::options)
 set_target_properties(od_unit_tests PROPERTIES AUTOMOC OFF)
 gtest_discover_tests(od_unit_tests DISCOVERY_MODE PRE_TEST)
@@ -29,3 +32,20 @@ qt_add_executable(od_m2_ui_tests ui/M2WidgetsTest.cpp)
 target_link_libraries(od_m2_ui_tests PRIVATE od::app od::ui Qt6::Test Qt6::Widgets od::options)
 add_test(NAME ui.M2Widgets COMMAND od_m2_ui_tests)
 set_tests_properties(ui.M2Widgets PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+find_package(Qt6 ${OD_QT_MIN_VERSION} REQUIRED COMPONENTS Network)
+qt_add_executable(od_provider_tests
+  integration/ProviderIntegrationTest.cpp
+  mock_provider/MockLlmServer.cpp
+  mock_provider/MockLlmServer.hpp)
+target_link_libraries(od_provider_tests PRIVATE od::infra od::core Qt6::Network Qt6::Test od::options)
+add_test(NAME integration.Providers COMMAND od_provider_tests)
+
+if(OD_BUILD_FUZZERS)
+  add_subdirectory(fuzz)
+endif()
+
+qt_add_executable(od_chat_flow_tests ui/ChatFlowTest.cpp)
+target_link_libraries(od_chat_flow_tests PRIVATE od::app od::ui Qt6::Test Qt6::Widgets od::options)
+add_test(NAME ui.ChatFlow COMMAND od_chat_flow_tests)
+set_tests_properties(ui.ChatFlow PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")

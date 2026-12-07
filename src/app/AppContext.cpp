@@ -5,11 +5,13 @@
 #include <QStandardPaths>
 
 #include "od/core/BuildInfo.hpp"
+#include "od/core/providers/MockProvider.hpp"
 #include "od/infra/db/ActivityRepository.hpp"
 #include "od/infra/db/AppSchema.hpp"
 #include "od/infra/keychain/KeychainSecretStore.hpp"
 #include "od/infra/logging/Log.hpp"
 #include "od/infra/logging/Redactor.hpp"
+#include "od/infra/providers/HttpModelProvider.hpp"
 
 namespace od::app {
 namespace {
@@ -73,9 +75,36 @@ AppContext::AppContext(AppOptions options)
   eventBus_->addSink([writer = dbWriter_.get()](const core::events::ActivityEvent& event) {
     writer->post([event](infra::db::Database& db) { infra::db::ActivityRepository::insert(db, event); });
   });
+
+  // Model providers (spec 6). API keys are loaded from the keychain later by the app shell.
+  httpClient_ = std::make_unique<infra::net::QtHttpClient>();
+  providers_ = std::make_unique<core::providers::ProviderRegistry>();
+  const auto& cfg = config_->effective()["providers"];
+  const auto endpoint = [&](const char* id, const char* name) {
+    const auto& e = cfg[id];
+    return infra::providers::ProviderSettings{id, name, e.value("baseUrl", ""), e.value("model", ""),
+                                              cfg.value("maxOutputTokens", 0)};
+  };
+  providers_->add(std::make_unique<infra::providers::HttpModelProvider>(
+      *httpClient_, infra::providers::makeAnthropicAdapter(), endpoint("anthropic", "Anthropic")));
+  providers_->add(std::make_unique<infra::providers::HttpModelProvider>(
+      *httpClient_, infra::providers::makeOpenAiAdapter(), endpoint("openai", "OpenAI-compatible")));
+  providers_->add(std::make_unique<infra::providers::HttpModelProvider>(
+      *httpClient_, infra::providers::makeOllamaAdapter(), endpoint("ollama", "Ollama")));
+  std::unique_ptr<core::providers::MockProvider> mock;
+  if (const std::string scenario = cfg["mock"].value("scenario", ""); !scenario.empty()) {
+    try {
+      mock = std::make_unique<core::providers::MockProvider>(core::providers::MockProvider::fromFile(scenario));
+    } catch (const std::exception& e) {
+      logger_->warn("mock scenario ignored: {}", e.what());
+    }
+  }
+  providers_->add(mock ? std::move(mock) : std::make_unique<core::providers::MockProvider>());
 }
 
 AppContext::~AppContext() {
+  providers_.reset();   // cancels streams
+  httpClient_.reset();  // stops the network thread
   eventBus_.reset();
   dbReader_.reset();  // waits for running queries
   dbWriter_.reset();  // drains pending writes

@@ -1,5 +1,6 @@
 #include "ChatController.hpp"
 
+#include "od/core/providers/Context.hpp"
 #include "od/infra/db/ConversationRepository.hpp"
 
 Q_DECLARE_METATYPE(std::vector<od::core::chat::SearchHit>)
@@ -57,8 +58,9 @@ void ChatController::reloadMessages() {
   const std::string id = current_.toStdString();
   // Make sure our own pending writes are visible to the reader first.
   reader_.read(
-      [this, id](Database& db) {
-        writer_.flush();
+      // Runs on a pool thread and may outlive this controller: capture the writer, never `this`.
+      [&writer = writer_, id](Database& db) {
+        writer.flush();
         BranchData d;
         d.branch = ConversationRepository::activeBranch(db, id);
         for (const auto& m : d.branch) {
@@ -76,6 +78,12 @@ void ChatController::reloadMessages() {
           const auto& sib = d.siblings[i];
           const auto pos = std::find(sib.begin(), sib.end(), d.branch[i].id) - sib.begin();
           rows.push_back({d.branch[i], static_cast<int>(pos) + 1, static_cast<int>(sib.size())});
+        }
+        // The reply being streamed is not in the database yet; keep showing it.
+        if (gen_ && QString::fromStdString(gen_->message.conversationId) == current_ &&
+            std::none_of(rows.begin(), rows.end(),
+                         [this](const ChatModel::Row& r) { return r.message.id == gen_->message.id; })) {
+          rows.push_back({gen_->message, 1, 1});
         }
         messages_.reset(std::move(rows));
       },
@@ -100,7 +108,7 @@ void ChatController::touch(const std::string& conversationId, std::int64_t nowUs
 
 void ChatController::sendUserMessage(const QString& text) {
   const QString trimmed = text.trimmed();
-  if (trimmed.isEmpty()) {
+  if (trimmed.isEmpty() || gen_) {
     return;
   }
   const std::int64_t now = clock_.wallTimeUs();
@@ -118,6 +126,170 @@ void ChatController::sendUserMessage(const QString& text) {
     parent = messages_.rows().back().message.id;
   }
   appendMessage(parent, Role::User, trimmed);
+  startGeneration();
+}
+
+void ChatController::setProvider(core::providers::IModelProvider* provider, std::string model) {
+  provider_ = provider;
+  model_ = std::move(model);
+}
+
+void ChatController::startGeneration() {
+  if (gen_ || current_.isEmpty()) {
+    return;
+  }
+  if (provider_ == nullptr) {
+    emit generationError(tr("No model provider is configured. Open Settings to add one."));
+    return;
+  }
+  namespace p = core::providers;
+  std::vector<p::ChatMessage> history;
+  for (const auto& row : messages_.rows()) {
+    if (row.message.text.empty() || (row.message.role != Role::User && row.message.role != Role::Assistant)) {
+      continue;
+    }
+    p::ChatMessage m;
+    m.role = row.message.role;
+    m.content.push_back(p::ContentBlock::textBlock(row.message.text));
+    history.push_back(std::move(m));
+  }
+  if (history.empty()) {
+    return;
+  }
+  const auto caps = provider_->capabilities(model_);
+  std::size_t budget = options_.contextBudget > 0  ? options_.contextBudget
+                       : caps.maxContextTokens > 0 ? static_cast<std::size_t>(caps.maxContextTokens)
+                                                   : 32000U;
+  const std::size_t reserve = options_.maxOutputTokens > 0 ? static_cast<std::size_t>(options_.maxOutputTokens)
+                                                           : std::min<std::size_t>(budget / 4, 64000U);
+  budget = budget > reserve ? budget - reserve : budget / 2;
+  auto fit = p::fitToContext(std::move(history), options_.systemPrompt, budget);
+  if (fit.droppedMessages > 0) {
+    emit contextTruncated(static_cast<int>(fit.droppedMessages));
+  }
+  p::ModelRequest request;
+  request.model = model_;
+  request.system = options_.systemPrompt;
+  request.maxTokens = options_.maxOutputTokens;
+  request.messages = std::move(fit.messages);
+
+  const std::int64_t now = clock_.wallTimeUs();
+  Generation g;
+  g.provider = provider_;
+  g.startedUs = now;
+  g.message = Message{ids_.next(),
+                      current_.toStdString(),
+                      messages_.rows().back().message.id,
+                      Role::Assistant,
+                      std::string(),
+                      now,
+                      model_.empty() ? std::nullopt : std::optional<std::string>(model_)};
+  messages_.append({g.message, 1, 1});
+  gen_ = std::move(g);
+  emit generatingChanged(true);
+  gen_->handle =
+      provider_->stream(std::move(request), this, [this](const core::providers::StreamEvent& e) { onStreamEvent(e); });
+}
+
+void ChatController::onStreamEvent(const core::providers::StreamEvent& e) {
+  using Kind = core::providers::StreamEvent::Kind;
+  if (!gen_) {
+    return;
+  }
+  switch (e.kind) {
+    case Kind::MessageStart:
+      if (!e.model.empty()) {
+        gen_->message.model = e.model;
+      }
+      break;
+    case Kind::TextDelta:
+      gen_->message.text += e.text;
+      messages_.appendDelta(QString::fromStdString(gen_->message.id), QString::fromStdString(e.text));
+      if (!gen_->gotText) {
+        gen_->gotText = true;
+        emit firstTokenReceived();
+      }
+      break;
+    case Kind::Reasoning: {
+      // Neutral marker only; reasoning content never reaches us (ADR-0003 point 6).
+      core::events::ActivityEvent ev;
+      ev.projectId = "global";
+      ev.type = core::events::EventType::ModelReasoned;
+      ev.status = core::events::EventStatus::Ok;
+      ev.summary = "Model reasoned";
+      ev.durationMs = (clock_.wallTimeUs() - gen_->startedUs) / 1000;
+      bus_.publish(std::move(ev));
+      break;
+    }
+    case Kind::Usage:
+      gen_->usage = e.usage;
+      break;
+    case Kind::MessageEnd:
+      if (e.stopReason == "refusal") {
+        emit generationError(tr("The model declined to answer this request."));
+      } else if (e.stopReason == "max_tokens") {
+        emit generationError(tr("The answer was cut off at the output token limit."));
+      }
+      finishGeneration(core::events::EventStatus::Ok, e.stopReason);
+      break;
+    case Kind::Error: {
+      QString message;
+      if (e.errorCode == "auth") {
+        message = tr("The provider rejected the API key. Check it in Settings.");
+      } else if (e.errorCode == "rate_limit" || e.errorCode == "overloaded") {
+        message = tr("The provider is busy (rate limit). Try again in a moment.");
+      } else if (e.errorCode == "network" || e.errorCode == "timeout") {
+        message = tr("Could not reach the provider: %1").arg(QString::fromStdString(e.text));
+      } else {
+        message = tr("The model request failed: %1").arg(QString::fromStdString(e.text));
+      }
+      emit generationError(message);
+      finishGeneration(core::events::EventStatus::Error, e.errorCode + ": " + e.text);
+      break;
+    }
+    case Kind::ToolUseStart:
+    case Kind::ToolUseDelta:
+    case Kind::ToolUseEnd:
+      break;  // no tools are offered to the model before the Permission Manager exists (M4)
+  }
+}
+
+void ChatController::stopGeneration() {
+  if (!gen_) {
+    return;
+  }
+  gen_->provider->cancel(gen_->handle);
+  finishGeneration(core::events::EventStatus::Cancelled, "stopped by user");
+}
+
+void ChatController::finishGeneration(core::events::EventStatus status, const std::string& detail) {
+  Generation g = std::move(*gen_);
+  gen_.reset();
+  const std::int64_t now = clock_.wallTimeUs();
+  const QString conversation = QString::fromStdString(g.message.conversationId);
+  if (!g.message.text.empty()) {
+    writer_.post([m = g.message](Database& db) { ConversationRepository::appendMessage(db, m); });
+    touch(g.message.conversationId, now);
+  }
+  if (conversation == current_ &&
+      (g.message.text.empty() || messages_.indexOf(QString::fromStdString(g.message.id)) < 0)) {
+    reloadMessages();  // drop an empty placeholder, or show a reply that finished while we were elsewhere
+  }
+
+  core::events::ActivityEvent ev;
+  ev.projectId = "global";
+  ev.type = core::events::EventType::Message;
+  ev.status = status;
+  ev.summary = "assistant message in " + g.message.conversationId;
+  ev.durationMs = (now - g.startedUs) / 1000;
+  ev.outputJson = nlohmann::json{
+      {"model", g.message.model.value_or("")},
+      {"input_tokens", g.usage.inputTokens},
+      {"output_tokens", g.usage.outputTokens},
+      {"detail",
+       detail}}.dump();
+  bus_.publish(std::move(ev));
+  emit generatingChanged(false);
 }
 
 void ChatController::appendMessage(const std::optional<std::string>& parentId, Role role, const QString& text) {
@@ -146,6 +318,9 @@ void ChatController::editAndResend(const QString& messageId, const QString& newT
   messages_.reset(std::move(kept));
   appendMessage(original.parentId, original.role, newText.trimmed());
   reloadMessages();  // refresh sibling counters ("2/2")
+  if (original.role == Role::User) {
+    startGeneration();
+  }
 }
 
 void ChatController::switchBranch(const QString& messageId, int delta) {
@@ -189,6 +364,9 @@ void ChatController::setPinned(const QString& id, bool pinned) {
 }
 
 void ChatController::deleteConversation(const QString& id) {
+  if (gen_ && QString::fromStdString(gen_->message.conversationId) == id) {
+    stopGeneration();
+  }
   conversations_.remove(id, clock_.wallTimeUs());
   writer_.post([id = id.toStdString()](Database& db) { ConversationRepository::remove(db, id); });
   if (id == current_) {
@@ -199,8 +377,8 @@ void ChatController::deleteConversation(const QString& id) {
 void ChatController::search(const QString& text) {
   const std::string q = text.toStdString();
   reader_.read(
-      [this, q](Database& db) {
-        writer_.flush();  // include messages sent a moment ago
+      [&writer = writer_, q](Database& db) {
+        writer.flush();  // include messages sent a moment ago
         return ConversationRepository::search(db, q);
       },
       this, [this, text](std::vector<core::chat::SearchHit> hits) { emit searchResults(text, hits); },

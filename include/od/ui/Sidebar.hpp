@@ -47,6 +47,7 @@ class Sidebar final : public QWidget {
   void deleteRequested(const QString& id);
   void searchRequested(const QString& text);
   void themeToggleRequested();
+  void settingsRequested();
 
  private:
   void showContextMenu(const QPoint& pos);

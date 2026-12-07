@@ -33,3 +33,12 @@ if(OD_ENABLE_TSAN)
   target_compile_options(od_options INTERFACE -fsanitize=thread -fno-omit-frame-pointer)
   target_link_options(od_options INTERFACE -fsanitize=thread)
 endif()
+
+if(OD_BUILD_FUZZERS)
+  if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    message(FATAL_ERROR "OD_BUILD_FUZZERS needs Clang (libFuzzer)")
+  endif()
+  # Coverage instrumentation for all our code; only the fuzz executables link the libFuzzer main.
+  target_compile_options(od_options INTERFACE -fsanitize=fuzzer-no-link,address,undefined -fno-omit-frame-pointer)
+  target_link_options(od_options INTERFACE -fsanitize=address,undefined)
+endif()
