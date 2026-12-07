@@ -9,7 +9,8 @@ add_library(od_core STATIC
   core/events/EventBus.cpp
   core/util/Uuid.cpp
   core/util/AtomicFile.cpp
-  core/config/ConfigStore.cpp)
+  core/config/ConfigStore.cpp
+  core/chat/Chat.cpp)
 add_library(od::core ALIAS od_core)
 target_include_directories(od_core PUBLIC
   ${PROJECT_SOURCE_DIR}/include
@@ -27,6 +28,8 @@ add_library(od_infra STATIC
   infra/db/DbWriteQueue.cpp
   infra/db/AppSchema.cpp
   infra/db/ActivityRepository.cpp
+  infra/db/ConversationRepository.cpp
+  infra/db/DbReadPool.cpp
   infra/keychain/KeychainSecretStore.cpp)
 add_library(od::infra ALIAS od_infra)
 target_link_libraries(od_infra
