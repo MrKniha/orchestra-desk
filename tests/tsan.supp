@@ -1,0 +1,7 @@
+# ThreadSanitizer suppressions. Each entry must name a known benign race in third-party code.
+#
+# SQLite WAL index header: readers copy the shared-memory header without a lock on purpose and
+# validate it with two copies plus a checksum (walIndexTryHdr); the writer updates it in place.
+# TSan sees the mmap'd -shm access from two connections as a race. See sqlite3.c, "wal-index header".
+race:walIndexTryHdr
+race:walIndexWriteHdr
