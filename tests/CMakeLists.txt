@@ -1,0 +1,19 @@
+find_package(GTest CONFIG QUIET)
+if(NOT GTest_FOUND)
+  find_package(GTest REQUIRED)  # FindGTest module fallback (system packages)
+endif()
+find_package(Qt6 ${OD_QT_MIN_VERSION} REQUIRED COMPONENTS Test)
+include(GoogleTest)
+
+add_executable(od_unit_tests
+  unit/RedactorTest.cpp
+  unit/LoggingTest.cpp
+  unit/ActivityEventTest.cpp
+  unit/AppContextTest.cpp)
+target_link_libraries(od_unit_tests PRIVATE od::app od::infra od::core GTest::gtest GTest::gtest_main od::options)
+gtest_discover_tests(od_unit_tests DISCOVERY_MODE PRE_TEST)
+
+qt_add_executable(od_ui_tests ui/MainWindowTest.cpp)
+target_link_libraries(od_ui_tests PRIVATE od::ui Qt6::Test Qt6::Widgets od::options)
+add_test(NAME ui.MainWindow COMMAND od_ui_tests)
+set_tests_properties(ui.MainWindow PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
