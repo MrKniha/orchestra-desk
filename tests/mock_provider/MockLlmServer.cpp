@@ -11,6 +11,8 @@ namespace od::test {
 MockLlmServer::MockLlmServer() {
   connect(this, &QTcpServer::newConnection, this, [this] {
     while (QTcpSocket* socket = nextPendingConnection()) {
+      // Tiny chunks would otherwise wait on Nagle + delayed ACK (about 100 ms each on macOS).
+      socket->setSocketOption(QAbstractSocket::LowDelayOption, 1);
       auto buffer = std::make_shared<QByteArray>();
       connect(socket, &QTcpSocket::readyRead, this, [this, socket, buffer] {
         buffer->append(socket->readAll());

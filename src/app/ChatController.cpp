@@ -58,8 +58,9 @@ void ChatController::reloadMessages() {
   const std::string id = current_.toStdString();
   // Make sure our own pending writes are visible to the reader first.
   reader_.read(
-      [this, id](Database& db) {
-        writer_.flush();
+      // Runs on a pool thread and may outlive this controller: capture the writer, never `this`.
+      [&writer = writer_, id](Database& db) {
+        writer.flush();
         BranchData d;
         d.branch = ConversationRepository::activeBranch(db, id);
         for (const auto& m : d.branch) {
@@ -376,8 +377,8 @@ void ChatController::deleteConversation(const QString& id) {
 void ChatController::search(const QString& text) {
   const std::string q = text.toStdString();
   reader_.read(
-      [this, q](Database& db) {
-        writer_.flush();  // include messages sent a moment ago
+      [&writer = writer_, q](Database& db) {
+        writer.flush();  // include messages sent a moment ago
         return ConversationRepository::search(db, q);
       },
       this, [this, text](std::vector<core::chat::SearchHit> hits) { emit searchResults(text, hits); },

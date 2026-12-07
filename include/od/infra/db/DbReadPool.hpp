@@ -7,11 +7,10 @@
 #include <type_traits>
 #include <utility>
 
-#include <QMetaObject>
 #include <QObject>
-#include <QPointer>
 #include <QThreadPool>
 
+#include "od/core/util/Inbox.hpp"
 #include "od/infra/db/Database.hpp"
 
 namespace od::infra::db {
@@ -34,21 +33,15 @@ class DbReadPool {
   template <typename Query, typename Done>
   void read(Query query, QObject* context, Done done, ErrorCallback onError = {}) {
     using Result = std::invoke_result_t<Query, Database&>;
-    QPointer<QObject> guard(context);
+    const auto inbox = core::util::Inbox::of(context);
     pool_.start(
-        [this, query = std::move(query), guard, done = std::move(done), onError = std::move(onError)]() mutable {
+        [this, query = std::move(query), inbox, done = std::move(done), onError = std::move(onError)]() mutable {
           try {
             Result result = query(connection());
-            if (guard) {
-              QMetaObject::invokeMethod(
-                  guard, [done = std::move(done), result = std::move(result)]() mutable { done(std::move(result)); },
-                  Qt::QueuedConnection);
-            }
+            inbox.post([done = std::move(done), result = std::move(result)]() mutable { done(std::move(result)); });
           } catch (const std::exception& e) {
-            if (guard && onError) {
-              QMetaObject::invokeMethod(
-                  guard, [onError = std::move(onError), msg = std::string(e.what())] { onError(msg); },
-                  Qt::QueuedConnection);
+            if (onError) {
+              inbox.post([onError = std::move(onError), msg = std::string(e.what())] { onError(msg); });
             }
           }
         });
