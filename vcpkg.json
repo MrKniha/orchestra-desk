@@ -7,13 +7,24 @@
   "dependencies": [
     "fmt",
     "spdlog",
-    "nlohmann-json"
+    "nlohmann-json",
+    "json-schema-validator",
+    {
+      "name": "sqlite3",
+      "features": [
+        "fts5"
+      ]
+    }
   ],
   "features": {
     "tests": {
       "description": "Build unit, integration and UI tests",
-      "dependencies": [ "gtest" ]
+      "dependencies": [
+        "gtest"
+      ]
     }
   },
-  "default-features": [ "tests" ]
+  "default-features": [
+    "tests"
+  ]
 }

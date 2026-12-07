@@ -8,7 +8,10 @@ Aktualizuje sa s každou pridanou závislosťou.
 | spdlog | logging | MIT | statické |
 | {fmt} | formátovanie | MIT | statické |
 | nlohmann/json | JSON | MIT | header-only |
+| SQLite 3 | databáza | Public Domain | statické/dynamické podľa platformy |
+| json-schema-validator (pboettch) | validácia configu | MIT | statické |
+| QtKeychain | OS keychain | BSD-3-Clause | statické |
 | GoogleTest / GoogleMock | iba testy | BSD-3-Clause | statické (nedistribuuje sa) |
 
-Plánované v ďalších milníkoch: SQLite (public domain), json-schema-validator (MIT), yaml-cpp (MIT), md4c (MIT),
-OpenSSL 3 (Apache-2.0), QtKeychain (BSD-3-Clause), libzip (BSD-3-Clause), libgit2 (GPL-2.0 s linking exception).
+Plánované v ďalších milníkoch: yaml-cpp (MIT), md4c (MIT),
+OpenSSL 3 (Apache-2.0), libzip (BSD-3-Clause), libgit2 (GPL-2.0 s linking exception).

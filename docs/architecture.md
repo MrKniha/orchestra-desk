@@ -1,6 +1,6 @@
 # Orchestra Desk – architektúra
 
-Stav: **M0 – základ repozitára**. Dokument sa aktualizuje po každom milníku.
+Stav: **M1 – storage a konfigurácia**. Dokument sa aktualizuje po každom milníku.
 
 ## 1. Prehľad
 
@@ -42,7 +42,7 @@ Pravidlá závislostí:
 | core | tools | `ITool`, `ToolCall`, `ToolResult`, `ToolExecutor` | M4 |
 | core | permissions | `PermissionPolicy`, `PermissionRequest`, `Grant`, `PermissionEngine` | M4 |
 | core | audit | `AuditEntry`, `AuditLog`, `AuditVerifier` | M4 |
-| core | config | `ConfigStore`, `ConfigSchema`, `Settings` | M1 |
+| core | config | `ConfigStore` (+ `config.schema.json`), `ISecretStore` | **M1** |
 | core | storage | `Database`, `Migration`, `*Repository` | M1 |
 | core | projects | `Project`, `ProjectManager`, `ProjectExporter` | M7 |
 | core | agents | `Agent`, `AgentRuntime`, `AgentState`, `AgentBudget` | M8 |
@@ -50,11 +50,12 @@ Pravidlá závislostí:
 | core | scheduler | `Task`, `TaskGraph`, `TaskScheduler` | M8 |
 | core | artifacts | `Artifact`, `ArtifactVersion`, `ArtifactStore` | M7 |
 | core | bus | `AgentMessage`, `Mailbox`, `AgentBus`, `HandoffPrompt` | M8 |
-| core | events | `EventBus`, `ActivityEvent`, `ActivityRepository` | M0 (typy), M1 |
-| infra | db | SQLite RAII wrapper, DB vlákno | M1 |
+| core | events | `EventBus`, `ActivityEvent` | **M1** |
+| core | util | `IClock`, `UuidV7Generator`, `writeFileAtomic` | **M1** |
+| infra | db | `Database`, `Statement`, `Transaction`, `migrate`, `DbWriteQueue`, `ActivityRepository` | **M1** |
 | infra | net | SSE/NDJSON parsery, HTTP klient | M3 |
 | infra | process, sandbox | `ISandbox`, `SandboxProfile`, `SandboxedProcess` | M4 |
-| infra | keychain | QtKeychain wrapper | M1 |
+| infra | keychain | `KeychainSecretStore` (QtKeychain) | **M1** |
 | infra | updater | `UpdateChecker`, `UpdateManifest`, `SignatureVerifier` | M11 |
 | infra | logging | `Log`, `Redactor`, `RedactingSink` | **M0** |
 
@@ -115,3 +116,17 @@ sequenceDiagram
 `AppContext` je jediný zdokumentovaný „koreň“ objektového grafu. Vytvára sa v `main()` a vlastní služby
 (logging, neskôr DB, EventBus, ProviderRegistry, …). Nie je to globálny singleton: služby dostávajú závislosti
 cez konštruktory a `AppContext` sa nikde nečíta cez statický prístupový bod.
+
+## 9. Storage a konfigurácia (M1, ADR-0006)
+
+```mermaid
+flowchart LR
+    P["Producent (agent, tool, UI)"] -- publish --> EB["EventBus<br/>id UUIDv7, μs čas, redakcia"]
+    EB -- sink: post(job) --> Q["DbWriteQueue<br/>1 vlákno, dávky 100 / 50 ms"]
+    Q --> DB[("app.db (WAL)<br/>events append-only")]
+    EB -- published (queued) --> UI["Timeline / maskot / stavový riadok"]
+```
+
+Konfigurácia: `defaults (embedded) < config.json < projekt (M7) < ORCHESTRA_* < CLI`. Každá vrstva sa validuje
+proti `resources/config/config.schema.json`. Schéma aj defaulty sa pri builde vkladajú do binárky (`cmake/OdEmbed.cmake`).
+Tajomstvá idú iba cez `ISecretStore` (OS keychain).
