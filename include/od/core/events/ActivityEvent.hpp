@@ -41,7 +41,8 @@ enum class TrustLevel : std::uint8_t { Trusted, Untrusted };
 [[nodiscard]] std::optional<TrustLevel> trustLevelFromString(std::string_view text) noexcept;
 
 struct ActivityEvent {
-  std::string id;  // UUIDv7
+  std::int64_t seq = 0;  // storage cursor (events.seq); 0 until persisted
+  std::string id;        // UUIDv7
   std::string projectId;
   std::optional<std::string> agentId;
   std::optional<std::string> taskId;
