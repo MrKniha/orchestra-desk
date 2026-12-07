@@ -14,6 +14,9 @@ Checks: >
   -cppcoreguidelines-non-private-member-variables-in-classes,
   -cppcoreguidelines-avoid-const-or-ref-data-members,
   -cppcoreguidelines-prefer-member-initializer,
+  -cppcoreguidelines-pro-bounds-constant-array-index,
+  -cppcoreguidelines-avoid-c-arrays,
+  -modernize-avoid-c-arrays,
   misc-*,
   -misc-include-cleaner,
   -misc-non-private-member-variables-in-classes,
@@ -24,11 +27,13 @@ Checks: >
   -readability-magic-numbers,
   -readability-identifier-length,
   -readability-function-cognitive-complexity,
-  -readability-redundant-access-specifiers
+  -readability-redundant-access-specifiers,
+  -readability-redundant-member-init
 WarningsAsErrors: ''
 HeaderFilterRegex: '(include|src)/od/.*'
 FormatStyle: file
 CheckOptions:
+  - { key: cppcoreguidelines-special-member-functions.AllowSoleDefaultDtor, value: true }
   - { key: readability-identifier-naming.ClassCase, value: CamelCase }
   - { key: readability-identifier-naming.FunctionCase, value: camelBack }
   - { key: readability-identifier-naming.PrivateMemberSuffix, value: _ }

@@ -36,6 +36,7 @@ jobs:
           - { name: "Ubuntu 24.04 Clang 18", os: ubuntu-24.04, preset: ci-linux, cc: clang-18, cxx: clang++-18 }
           - { name: "Ubuntu 22.04 GCC 13", os: ubuntu-22.04, preset: ci-linux, cc: gcc-13, cxx: g++-13 }
           - { name: "Ubuntu 24.04 ASan+UBSan", os: ubuntu-24.04, preset: ci-asan, cc: gcc-13, cxx: g++-13 }
+          - { name: "Ubuntu 24.04 TSan", os: ubuntu-24.04, preset: ci-tsan, cc: gcc-13, cxx: g++-13 }
           - { name: "Windows MSVC", os: windows-2022, preset: ci-windows }
           - { name: "macOS arm64 Apple Clang", os: macos-14, preset: ci-macos }
     env:
@@ -53,7 +54,7 @@ jobs:
           fi
           sudo apt-get update
           sudo apt-get install -y ninja-build ${{ matrix.cxx == 'g++-13' && 'g++-13' || 'clang-18' }} \
-            libgl1-mesa-dev libegl1 libxkbcommon-x11-0 libxcb-cursor0 libfontconfig1
+            libgl1-mesa-dev libegl1 libxkbcommon-x11-0 libxcb-cursor0 libfontconfig1 libsecret-1-dev pkg-config
           echo "CC=${{ matrix.cc }}" >> "$GITHUB_ENV"
           echo "CXX=${{ matrix.cxx }}" >> "$GITHUB_ENV"
 

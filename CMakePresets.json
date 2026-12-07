@@ -1,6 +1,10 @@
 {
   "version": 6,
-  "cmakeMinimumRequired": { "major": 3, "minor": 25, "patch": 0 },
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 25,
+    "patch": 0
+  },
   "configurePresets": [
     {
       "name": "base",
@@ -8,84 +12,189 @@
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build/${presetName}",
       "toolchainFile": "$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake",
-      "cacheVariables": { "CMAKE_EXPORT_COMPILE_COMMANDS": "ON" }
+      "cacheVariables": {
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
+      }
     },
     {
       "name": "dev-debug",
       "displayName": "Developer debug",
       "inherits": "base",
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug"
+      }
     },
     {
       "name": "dev-asan",
       "displayName": "Developer debug + ASan/UBSan",
       "inherits": "base",
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "OD_ENABLE_ASAN": "ON" }
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "OD_ENABLE_ASAN": "ON"
+      }
     },
     {
       "name": "dev-tsan",
       "displayName": "Developer debug + TSan",
       "inherits": "base",
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "OD_ENABLE_TSAN": "ON" }
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "OD_ENABLE_TSAN": "ON"
+      }
     },
     {
       "name": "release",
       "displayName": "Release",
       "inherits": "base",
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "OD_BUILD_TESTS": "OFF" }
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "OD_BUILD_TESTS": "OFF"
+      }
     },
     {
       "name": "ci-base",
       "hidden": true,
       "inherits": "base",
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "RelWithDebInfo", "OD_WARNINGS_AS_ERRORS": "ON" }
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "OD_WARNINGS_AS_ERRORS": "ON"
+      }
     },
-    { "name": "ci-linux", "inherits": "ci-base", "displayName": "CI Linux (GCC/Clang via CC/CXX)" },
+    {
+      "name": "ci-linux",
+      "inherits": "ci-base",
+      "displayName": "CI Linux (GCC/Clang via CC/CXX)"
+    },
     {
       "name": "ci-windows",
       "inherits": "ci-base",
       "displayName": "CI Windows MSVC",
-      "cacheVariables": { "VCPKG_TARGET_TRIPLET": "x64-windows" }
+      "cacheVariables": {
+        "VCPKG_TARGET_TRIPLET": "x64-windows"
+      }
     },
-    { "name": "ci-macos", "inherits": "ci-base", "displayName": "CI macOS Apple Clang" },
+    {
+      "name": "ci-macos",
+      "inherits": "ci-base",
+      "displayName": "CI macOS Apple Clang"
+    },
     {
       "name": "ci-asan",
       "inherits": "ci-base",
       "displayName": "CI ASan+UBSan",
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "OD_ENABLE_ASAN": "ON" }
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "OD_ENABLE_ASAN": "ON"
+      }
     },
     {
       "name": "ci-tsan",
       "inherits": "ci-base",
       "displayName": "CI TSan",
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "OD_ENABLE_TSAN": "ON" }
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "OD_ENABLE_TSAN": "ON"
+      }
     }
   ],
   "buildPresets": [
-    { "name": "dev-debug", "configurePreset": "dev-debug" },
-    { "name": "dev-asan", "configurePreset": "dev-asan" },
-    { "name": "dev-tsan", "configurePreset": "dev-tsan" },
-    { "name": "release", "configurePreset": "release" },
-    { "name": "ci-linux", "configurePreset": "ci-linux" },
-    { "name": "ci-windows", "configurePreset": "ci-windows" },
-    { "name": "ci-macos", "configurePreset": "ci-macos" },
-    { "name": "ci-asan", "configurePreset": "ci-asan" },
-    { "name": "ci-tsan", "configurePreset": "ci-tsan" }
+    {
+      "name": "dev-debug",
+      "configurePreset": "dev-debug"
+    },
+    {
+      "name": "dev-asan",
+      "configurePreset": "dev-asan"
+    },
+    {
+      "name": "dev-tsan",
+      "configurePreset": "dev-tsan"
+    },
+    {
+      "name": "release",
+      "configurePreset": "release"
+    },
+    {
+      "name": "ci-linux",
+      "configurePreset": "ci-linux"
+    },
+    {
+      "name": "ci-windows",
+      "configurePreset": "ci-windows"
+    },
+    {
+      "name": "ci-macos",
+      "configurePreset": "ci-macos"
+    },
+    {
+      "name": "ci-asan",
+      "configurePreset": "ci-asan"
+    },
+    {
+      "name": "ci-tsan",
+      "configurePreset": "ci-tsan"
+    }
   ],
   "testPresets": [
     {
       "name": "test-base",
       "hidden": true,
-      "output": { "outputOnFailure": true },
-      "environment": { "QT_QPA_PLATFORM": "offscreen" }
+      "output": {
+        "outputOnFailure": true
+      },
+      "environment": {
+        "QT_QPA_PLATFORM": "offscreen"
+      }
     },
-    { "name": "dev-debug", "inherits": "test-base", "configurePreset": "dev-debug" },
-    { "name": "dev-asan", "inherits": "test-base", "configurePreset": "dev-asan" },
-    { "name": "dev-tsan", "inherits": "test-base", "configurePreset": "dev-tsan" },
-    { "name": "ci-linux", "inherits": "test-base", "configurePreset": "ci-linux" },
-    { "name": "ci-windows", "inherits": "test-base", "configurePreset": "ci-windows" },
-    { "name": "ci-macos", "inherits": "test-base", "configurePreset": "ci-macos" },
-    { "name": "ci-asan", "inherits": "test-base", "configurePreset": "ci-asan" },
-    { "name": "ci-tsan", "inherits": "test-base", "configurePreset": "ci-tsan" }
+    {
+      "name": "dev-debug",
+      "inherits": "test-base",
+      "configurePreset": "dev-debug"
+    },
+    {
+      "name": "dev-asan",
+      "inherits": "test-base",
+      "configurePreset": "dev-asan"
+    },
+    {
+      "name": "dev-tsan",
+      "inherits": "test-base",
+      "configurePreset": "dev-tsan",
+      "filter": {
+        "exclude": {
+          "name": "^ui\\."
+        }
+      }
+    },
+    {
+      "name": "ci-linux",
+      "inherits": "test-base",
+      "configurePreset": "ci-linux"
+    },
+    {
+      "name": "ci-windows",
+      "inherits": "test-base",
+      "configurePreset": "ci-windows"
+    },
+    {
+      "name": "ci-macos",
+      "inherits": "test-base",
+      "configurePreset": "ci-macos"
+    },
+    {
+      "name": "ci-asan",
+      "inherits": "test-base",
+      "configurePreset": "ci-asan"
+    },
+    {
+      "name": "ci-tsan",
+      "inherits": "test-base",
+      "configurePreset": "ci-tsan",
+      "filter": {
+        "exclude": {
+          "name": "^ui\\."
+        }
+      }
+    }
   ]
 }

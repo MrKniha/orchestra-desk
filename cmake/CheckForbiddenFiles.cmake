@@ -7,7 +7,7 @@ file(GLOB_RECURSE _files RELATIVE "${ROOT}"
   "${ROOT}/*.mjs" "${ROOT}/*.cjs" "${ROOT}/*.tsx" "${ROOT}/*.jsx")
 set(_bad "")
 foreach(_f IN LISTS _files)
-  if(_f MATCHES "^(tests/fixtures/skills/|docs/|build/|out/|vcpkg_installed/|\\.git/)")
+  if(_f MATCHES "^(tests/fixtures/skills/|docs/|build[^/]*/|out/|vcpkg_installed/|\\.git/)" OR _f MATCHES "/_deps/")
     continue()
   endif()
   list(APPEND _bad "${_f}")
