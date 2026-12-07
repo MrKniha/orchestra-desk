@@ -1,6 +1,6 @@
 # Orchestra Desk – architektúra
 
-Stav: **M1 – storage a konfigurácia**. Dokument sa aktualizuje po každom milníku.
+Stav: **M2 – hlavné okno a chat**. Dokument sa aktualizuje po každom milníku.
 
 ## 1. Prehľad
 
@@ -34,8 +34,8 @@ Pravidlá závislostí:
 | Vrstva | Modul | Kľúčové typy | Milník |
 |---|---|---|---|
 | ui | okná, panely | `MainWindow`, `Sidebar`, `ChatView`, `ActivityPanel`, `AgentGraphView`, `TaskBoardView`, `SettingsDialog`, `PermissionDialog` | M2, M4, M9 |
-| ui | mascot | `MascotWidget`, `MascotAnimator`, `MascotStateMapper` | M2, M9 |
-| core | chat | `Conversation`, `Message`, `ContentBlock`, `ChatService` | M2 |
+| ui | mascot | `MascotWidget`, `MascotAnimator`, `paintMascot` (M2), `MascotStateMapper` (M9) | **M2**, M9 |
+| core | chat | `Message`, `ConversationSummary`, `SearchHit`, `toFtsQuery` | **M2** |
 | core | providers | `IModelProvider`, `ModelRequest`, `StreamEvent`, `ProviderRegistry` | M3 |
 | core | skills | `Skill`, `SkillManifest`, `SkillRegistry`, `SkillValidator` | M6 |
 | core | mcp | `McpServerConfig`, `McpConnection`, `IMcpTransport`, `JsonRpcSession` | M5 |
@@ -52,7 +52,8 @@ Pravidlá závislostí:
 | core | bus | `AgentMessage`, `Mailbox`, `AgentBus`, `HandoffPrompt` | M8 |
 | core | events | `EventBus`, `ActivityEvent` | **M1** |
 | core | util | `IClock`, `UuidV7Generator`, `writeFileAtomic` | **M1** |
-| infra | db | `Database`, `Statement`, `Transaction`, `migrate`, `DbWriteQueue`, `ActivityRepository` | **M1** |
+| infra | db | `Database`, `Statement`, `Transaction`, `migrate`, `DbWriteQueue`, `DbReadPool`, `ActivityRepository`, `ConversationRepository` | **M1**, **M2** |
+| ui | theme, markdown, chat | `ThemeManager`, `DesignTokens`, `renderMarkdown`, `ChatView`, `Composer`, `Sidebar` | **M2** |
 | infra | net | SSE/NDJSON parsery, HTTP klient | M3 |
 | infra | process, sandbox | `ISandbox`, `SandboxProfile`, `SandboxedProcess` | M4 |
 | infra | keychain | `KeychainSecretStore` (QtKeychain) | **M1** |
@@ -130,3 +131,23 @@ flowchart LR
 Konfigurácia: `defaults (embedded) < config.json < projekt (M7) < ORCHESTRA_* < CLI`. Každá vrstva sa validuje
 proti `resources/config/config.schema.json`. Schéma aj defaulty sa pri builde vkladajú do binárky (`cmake/OdEmbed.cmake`).
 Tajomstvá idú iba cez `ISecretStore` (OS keychain).
+
+## 10. Hlavné okno a chat (M2)
+
+```mermaid
+flowchart LR
+    MW["MainWindow<br/>Sidebar · ChatView · Composer"] -- signály --> CC["ChatController (app)"]
+    CC -- post(job) --> W["DbWriteQueue"]
+    CC -- read(query, done) --> R["DbReadPool<br/>read-only spojenia"]
+    R -- queued invoke --> CC
+    CC --> M["ChatModel / ConversationListModel"]
+    M --> MW
+```
+
+- `Shell` (app) skladá `MainWindow`, `ThemeManager`, modely a `ChatController`; UI nepozná DB.
+- Zápis je optimistický: model sa zmení hneď, DB zápis ide cez frontu. Čítanie, ktoré musí vidieť práve
+  zapísané dáta, najprv na read vlákne zavolá `flush()` zápisovej fronty (nikdy nie na GUI vlákne).
+- Konverzácia je strom: `messages.parent_id`, aktívna vetva sa číta rekurzívnym CTE, `‹ i/n ›` prepína súrodencov.
+- Fulltext: FTS5 `unicode61 remove_diacritics 2` nad správami aj názvami, udržiavaný triggermi.
+- Markdown: md4c → `QTextDocument` (bez HTML, bez externých zdrojov), dokumenty sa cacheujú v delegáte.
+- Schéma sa migruje synchrónne pri štarte v `AppContext` ešte pred spustením zápisového vlákna (ADR-0006).
