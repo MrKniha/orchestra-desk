@@ -60,6 +60,24 @@ std::string str(const json& j, const char* key) {
   return it != j.end() && it->is_string() ? it->get<std::string>() : std::string();
 }
 
+// Typed lookups for untrusted input: a field of the wrong type reads as absent, so nothing throws.
+const json& obj(const json& j, const char* key) {
+  static const json empty = json::object();
+  const auto it = j.find(key);
+  return it != j.end() && it->is_object() ? *it : empty;
+}
+
+const json& arr(const json& j, const char* key) {
+  static const json empty = json::array();
+  const auto it = j.find(key);
+  return it != j.end() && it->is_array() ? *it : empty;
+}
+
+bool flag(const json& j, const char* key) {
+  const auto it = j.find(key);
+  return it != j.end() && it->is_boolean() && it->get<bool>();
+}
+
 std::int64_t num(const json& j, const char* key) {
   const auto it = j.find(key);
   return it != j.end() && it->is_number_integer() ? it->get<std::int64_t>() : 0;
@@ -132,15 +150,15 @@ class AnthropicDecoder final : public StreamDecoder {
     }
     const std::string type = str(j, "type");
     if (type == "message_start") {
-      const auto& msg = j.value("message", json::object());
+      const auto& msg = obj(j, "message");
       StreamEvent s = event(Kind::MessageStart);
       s.model = str(msg, "model");
       out.push_back(std::move(s));
-      const auto& usage = msg.value("usage", json::object());
+      const auto& usage = obj(msg, "usage");
       usage_.inputTokens = num(usage, "input_tokens");
       usage_.outputTokens = num(usage, "output_tokens");
     } else if (type == "content_block_start") {
-      const auto& cb = j.value("content_block", json::object());
+      const auto& cb = obj(j, "content_block");
       Block b{str(cb, "type"), str(cb, "id"), str(cb, "name"), {}};
       if (b.type == "tool_use") {
         StreamEvent s = event(Kind::ToolUseStart);
@@ -154,7 +172,7 @@ class AnthropicDecoder final : public StreamDecoder {
       }
       blocks_[num(j, "index")] = std::move(b);
     } else if (type == "content_block_delta") {
-      const auto& d = j.value("delta", json::object());
+      const auto& d = obj(j, "delta");
       const std::string dt = str(d, "type");
       auto& b = blocks_[num(j, "index")];
       if (dt == "text_delta") {
@@ -185,8 +203,8 @@ class AnthropicDecoder final : public StreamDecoder {
         blocks_.erase(it);
       }
     } else if (type == "message_delta") {
-      stopReason_ = str(j.value("delta", json::object()), "stop_reason");
-      const auto& usage = j.value("usage", json::object());
+      stopReason_ = str(obj(j, "delta"), "stop_reason");
+      const auto& usage = obj(j, "usage");
       if (usage.contains("output_tokens")) {
         usage_.outputTokens = num(usage, "output_tokens");
       }
@@ -203,7 +221,7 @@ class AnthropicDecoder final : public StreamDecoder {
       out.push_back(std::move(s));
     } else if (type == "error") {
       done_ = true;
-      const auto& e = j.value("error", json::object());
+      const auto& e = obj(j, "error");
       const std::string et = str(e, "type");
       const bool retryable = et == "overloaded_error" || et == "rate_limit_error" || et == "api_error";
       const std::string code = et == "overloaded_error"   ? "overloaded"
@@ -290,7 +308,7 @@ class AnthropicAdapter final : public ProtocolAdapter {
   [[nodiscard]] std::vector<ModelInfo> parseModels(const QByteArray& raw) const override {
     const json j = json::parse(raw.toStdString());
     std::vector<ModelInfo> out;
-    for (const auto& m : j.value("data", json::array())) {
+    for (const auto& m : arr(j, "data")) {
       out.push_back({str(m, "id"), str(m, "display_name"), static_cast<int>(num(m, "max_input_tokens"))});
     }
     return out;
@@ -393,12 +411,12 @@ class OpenAiDecoder final : public StreamDecoder {
       s.usage.outputTokens = num(j["usage"], "completion_tokens");
       out.push_back(std::move(s));
     }
-    const auto choices = j.value("choices", json::array());
+    const auto choices = arr(j, "choices");
     if (choices.empty() || !choices[0].is_object()) {
       return;
     }
     const auto& choice = choices[0];
-    const auto& delta = choice.value("delta", json::object());
+    const auto& delta = obj(choice, "delta");
     if (!reasoned_ && (!str(delta, "reasoning_content").empty() || !str(delta, "reasoning").empty())) {
       reasoned_ = true;  // content is dropped (ADR-0003 point 6)
       out.push_back(event(Kind::Reasoning));
@@ -408,12 +426,12 @@ class OpenAiDecoder final : public StreamDecoder {
       s.text = text;
       out.push_back(std::move(s));
     }
-    for (const auto& tc : delta.value("tool_calls", json::array())) {
+    for (const auto& tc : arr(delta, "tool_calls")) {
       auto& c = calls_[num(tc, "index")];
       if (const std::string id = str(tc, "id"); !id.empty()) {
         c.id = id;
       }
-      const auto& fn = tc.value("function", json::object());
+      const auto& fn = obj(tc, "function");
       if (const std::string name = str(fn, "name"); !name.empty()) {
         c.name = name;
       }
@@ -537,7 +555,7 @@ class OpenAiAdapter final : public ProtocolAdapter {
   [[nodiscard]] std::vector<ModelInfo> parseModels(const QByteArray& raw) const override {
     const json j = json::parse(raw.toStdString());
     std::vector<ModelInfo> out;
-    for (const auto& m : j.value("data", json::array())) {
+    for (const auto& m : arr(j, "data")) {
       out.push_back({str(m, "id"), str(m, "id"), 0});
     }
     return out;
@@ -585,7 +603,7 @@ class OllamaDecoder final : public StreamDecoder {
       s.model = str(j, "model");
       out.push_back(std::move(s));
     }
-    const auto& msg = j.value("message", json::object());
+    const auto& msg = obj(j, "message");
     if (!reasoned_ && !str(msg, "thinking").empty()) {
       reasoned_ = true;
       out.push_back(event(Kind::Reasoning));
@@ -595,20 +613,20 @@ class OllamaDecoder final : public StreamDecoder {
       s.text = text;
       out.push_back(std::move(s));
     }
-    for (const auto& tc : msg.value("tool_calls", json::array())) {
-      const auto& fn = tc.value("function", json::object());
+    for (const auto& tc : arr(msg, "tool_calls")) {
+      const auto& fn = obj(tc, "function");
       StreamEvent start = event(Kind::ToolUseStart);
       start.toolId = "call_" + std::to_string(++toolIds_);
       start.toolName = str(fn, "name");
       StreamEvent end = start;
       end.kind = Kind::ToolUseEnd;
-      const auto args = fn.value("arguments", json::object());
+      const auto args = obj(fn, "arguments");
       end.input = args.is_object() ? args : json::object();
       out.push_back(std::move(start));
       out.push_back(std::move(end));
       sawTool_ = true;
     }
-    if (j.value("done", false)) {
+    if (flag(j, "done")) {
       done_ = true;
       StreamEvent u = event(Kind::Usage);
       u.usage.inputTokens = num(j, "prompt_eval_count");
@@ -710,7 +728,7 @@ class OllamaAdapter final : public ProtocolAdapter {
   [[nodiscard]] std::vector<ModelInfo> parseModels(const QByteArray& raw) const override {
     const json j = json::parse(raw.toStdString());
     std::vector<ModelInfo> out;
-    for (const auto& m : j.value("models", json::array())) {
+    for (const auto& m : arr(j, "models")) {
       out.push_back({str(m, "name"), str(m, "name"), 0});
     }
     return out;
