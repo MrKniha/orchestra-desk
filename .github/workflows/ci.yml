@@ -38,7 +38,7 @@ jobs:
           - { name: "Ubuntu 24.04 ASan+UBSan", os: ubuntu-24.04, preset: ci-asan, cc: gcc-13, cxx: g++-13 }
           - { name: "Ubuntu 24.04 TSan", os: ubuntu-24.04, preset: ci-tsan, cc: gcc-13, cxx: g++-13 }
           - { name: "Windows MSVC", os: windows-2022, preset: ci-windows }
-          - { name: "macOS arm64 Apple Clang", os: macos-14, preset: ci-macos }
+          - { name: "macOS arm64 Apple Clang", os: macos-15, preset: ci-macos }
     env:
       # Not VCPKG_ROOT: msvc-dev-cmd overwrites that with Visual Studio's bundled vcpkg.
       OD_VCPKG_DIR: ${{ github.workspace }}/../vcpkg

@@ -42,9 +42,11 @@ TEST(CreateLogger, WritesRedactedJsonFile) {
     logger->info("key literal-secret-value password=hunter2");
     logger->flush();
   }
-  std::ifstream in(dir / "orchestra-desk.log");
   std::string line;
-  ASSERT_TRUE(std::getline(in, line));
+  {
+    std::ifstream in(dir / "orchestra-desk.log");  // closed before remove_all (Windows locks open files)
+    ASSERT_TRUE(std::getline(in, line));
+  }
   EXPECT_EQ(line.find("literal-secret-value"), std::string::npos);
   EXPECT_EQ(line.find("hunter2"), std::string::npos);
   EXPECT_TRUE(nlohmann::json::accept(line));
