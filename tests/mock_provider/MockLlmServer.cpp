@@ -106,8 +106,12 @@ void MockLlmServer::serve(QTcpSocket* socket, Response r) {
       }
       return;
     }
-    guard->write(pending->takeFirst());
-    guard->flush();
+    // Without a delay, send every chunk now as its own write: one timer hop per chunk costs about
+    // 10 ms each inside QTest::qWaitFor, far more on macOS, and the client still sees many packets.
+    do {
+      guard->write(pending->takeFirst());
+      guard->flush();
+    } while (delay == 0 && !pending->isEmpty());
     if (auto next = self.lock()) {
       QTimer::singleShot(delay, guard, [next] { (*next)(); });
     }
