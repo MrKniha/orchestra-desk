@@ -18,8 +18,11 @@ add_library(od_core STATIC
   core/providers/Context.cpp
   core/providers/MockProvider.cpp
   core/tools/Tool.cpp
+  core/tools/ITool.cpp
   core/tools/Paths.cpp
   core/tools/Diff.cpp
+  ${PROJECT_SOURCE_DIR}/include/od/core/tools/ToolExecutor.hpp
+  core/tools/ToolExecutor.cpp
   core/permissions/Permission.cpp
   core/audit/Audit.cpp)
 add_library(od::core ALIAS od_core)
@@ -46,7 +49,8 @@ add_library(od_infra STATIC
   infra/net/StreamParsers.cpp
   infra/net/HttpClient.cpp
   infra/providers/Adapters.cpp
-  infra/providers/HttpModelProvider.cpp)
+  infra/providers/HttpModelProvider.cpp
+  infra/tools/BuiltinTools.cpp)
 add_library(od::infra ALIAS od_infra)
 target_sources(od_infra PRIVATE infra/sandbox/Sandbox.cpp)
 if(WIN32)

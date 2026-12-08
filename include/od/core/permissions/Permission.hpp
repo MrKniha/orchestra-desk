@@ -22,14 +22,14 @@ enum class Scope : std::uint8_t { Global, Project, Agent, Task };
 // One policy rule. Empty constraint lists match anything; a rule with constraints only matches a request that
 // carries that kind of target.
 struct Rule {
-  std::string id;  // shown as the reason
+  std::string id{};  // shown as the reason
   Scope scope = Scope::Global;
-  std::string scopeId;     // project, agent or task id; empty for Global
+  std::string scopeId{};   // project, agent or task id; empty for Global
   std::string tool = "*";  // "builtin:fs.write", "mcp:server:*", "*"
-  std::optional<RiskClass> risk;
-  std::vector<std::string> paths;     // globs over absolute, normalized paths: * within a segment, ** across
-  std::vector<std::string> domains;   // "example.com" exact, "*.example.com" any subdomain
-  std::vector<std::string> programs;  // exact program names (never a regex over a shell string)
+  std::optional<RiskClass> risk{};
+  std::vector<std::string> paths{};     // globs over absolute, normalized paths: * within a segment, ** across
+  std::vector<std::string> domains{};   // "example.com" exact, "*.example.com" any subdomain
+  std::vector<std::string> programs{};  // exact program names (never a regex over a shell string)
   Decision decision = Decision::Ask;
 };
 
@@ -37,11 +37,11 @@ struct Rule {
 struct Grant {
   enum class Kind : std::uint8_t { Task, AgentInProject };
   Kind kind = Kind::Task;
-  std::string scopeId;  // task id or agent id
-  std::string projectId;
-  std::string tool;  // qualified tool name
+  std::string scopeId{};  // task id or agent id
+  std::string projectId{};
+  std::string tool{};  // qualified tool name
   RiskClass risk = RiskClass::Read;
-  std::string target;  // the path, domain or program it was granted for; empty = any
+  std::string target{};  // the path, domain or program it was granted for; empty = any
 };
 
 struct Request {

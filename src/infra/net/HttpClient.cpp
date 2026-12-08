@@ -22,7 +22,9 @@ class QtHttpClient::Worker final : public QObject {
       r.setRawHeader(name, value);
     }
     r.setTransferTimeout(static_cast<int>(request.transferTimeout.count()));
-    r.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
+    r.setAttribute(QNetworkRequest::RedirectPolicyAttribute, request.followRedirects
+                                                                 ? QNetworkRequest::NoLessSafeRedirectPolicy
+                                                                 : QNetworkRequest::ManualRedirectPolicy);
     QNetworkReply* reply = nam_->sendCustomRequest(r, request.method, request.body);
     auto state = std::make_shared<Running>();
     state->reply = reply;

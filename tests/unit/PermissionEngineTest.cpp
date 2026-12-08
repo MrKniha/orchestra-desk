@@ -2,11 +2,6 @@
 
 #include "od/core/permissions/Permission.hpp"
 
-// Designated initializers below leave the remaining fields at their defaults on purpose.
-#if defined(__GNUC__)
-#pragma GCC diagnostic ignored "-Wmissing-field-initializers"
-#endif
-
 using namespace od::core::permissions;
 
 namespace {

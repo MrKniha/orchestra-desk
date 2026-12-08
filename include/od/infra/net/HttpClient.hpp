@@ -21,7 +21,9 @@ struct HttpRequest {
   QUrl url;
   std::vector<std::pair<QByteArray, QByteArray>> headers;
   QByteArray body;
-  std::chrono::milliseconds transferTimeout{120000};  // no bytes for this long = timeout
+  std::chrono::milliseconds transferTimeout{120000};
+  // Off for net.fetch: a redirect to another domain must not bypass the per-domain permission.
+  bool followRedirects = true;  // no bytes for this long = timeout
 };
 
 struct HttpError {

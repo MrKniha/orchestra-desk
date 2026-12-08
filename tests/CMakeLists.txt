@@ -55,6 +55,15 @@ target_compile_definitions(od_sandbox_tests PRIVATE OD_SANDBOX_PROBE="$<TARGET_F
 add_dependencies(od_sandbox_tests od_sandbox_probe)
 add_test(NAME integration.Sandbox COMMAND od_sandbox_tests)
 
+qt_add_executable(od_tool_tests
+  integration/ToolExecutorTest.cpp
+  mock_provider/MockLlmServer.cpp
+  mock_provider/MockLlmServer.hpp)
+target_link_libraries(od_tool_tests PRIVATE od::infra od::core Qt6::Network Qt6::Test od::options)
+target_compile_definitions(od_tool_tests PRIVATE OD_SANDBOX_PROBE="$<TARGET_FILE:od_sandbox_probe>")
+add_dependencies(od_tool_tests od_sandbox_probe)
+add_test(NAME integration.Tools COMMAND od_tool_tests)
+
 if(OD_BUILD_FUZZERS)
   add_subdirectory(fuzz)
 endif()
