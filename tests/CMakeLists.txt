@@ -18,7 +18,8 @@ add_executable(od_unit_tests
   unit/ConversationTest.cpp
   unit/StreamParsersTest.cpp
   unit/ProvidersCoreTest.cpp
-  unit/AdaptersTest.cpp)
+  unit/AdaptersTest.cpp
+  unit/PermissionEngineTest.cpp)
 target_link_libraries(od_unit_tests PRIVATE od::app od::infra od::core GTest::gtest GTest::gtest_main od::options)
 set_target_properties(od_unit_tests PROPERTIES AUTOMOC OFF)
 gtest_discover_tests(od_unit_tests DISCOVERY_MODE PRE_TEST)

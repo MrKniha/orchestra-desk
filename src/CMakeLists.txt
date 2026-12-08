@@ -16,7 +16,9 @@ add_library(od_core STATIC
   core/providers/Provider.cpp
   core/providers/Retry.cpp
   core/providers/Context.cpp
-  core/providers/MockProvider.cpp)
+  core/providers/MockProvider.cpp
+  core/tools/Tool.cpp
+  core/permissions/Permission.cpp)
 add_library(od::core ALIAS od_core)
 target_include_directories(od_core PUBLIC
   ${PROJECT_SOURCE_DIR}/include
