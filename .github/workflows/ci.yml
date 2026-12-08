@@ -55,7 +55,12 @@ jobs:
           fi
           sudo apt-get update
           sudo apt-get install -y ninja-build ${{ matrix.cxx == 'g++-13' && 'g++-13' || 'clang-18 libclang-rt-18-dev' }} \
-            libgl1-mesa-dev libegl1 libxkbcommon-x11-0 libxcb-cursor0 libfontconfig1 libsecret-1-dev pkg-config
+            libgl1-mesa-dev libegl1 libxkbcommon-x11-0 libxcb-cursor0 libfontconfig1 libsecret-1-dev pkg-config \
+            bubblewrap
+          # Ubuntu 24.04 blocks unprivileged user namespaces for unconfined programs; bwrap needs them (ADR-0009).
+          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
           echo "CC=${{ matrix.cc }}" >> "$GITHUB_ENV"
           echo "CXX=${{ matrix.cxx }}" >> "$GITHUB_ENV"
 

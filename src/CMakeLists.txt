@@ -48,6 +48,18 @@ add_library(od_infra STATIC
   infra/providers/Adapters.cpp
   infra/providers/HttpModelProvider.cpp)
 add_library(od::infra ALIAS od_infra)
+target_sources(od_infra PRIVATE infra/sandbox/Sandbox.cpp)
+if(WIN32)
+  target_sources(od_infra PRIVATE infra/sandbox/SandboxWindows.cpp)
+  target_link_libraries(od_infra PRIVATE userenv)
+else()
+  target_sources(od_infra PRIVATE infra/sandbox/PosixConfinement.cpp)
+  if(APPLE)
+    target_sources(od_infra PRIVATE infra/sandbox/SandboxMac.cpp)
+  else()
+    target_sources(od_infra PRIVATE infra/sandbox/SandboxLinux.cpp)
+  endif()
+endif()
 target_link_libraries(od_infra
   PUBLIC od::core spdlog::spdlog Qt6::Core Qt6::Network
   PRIVATE SQLite::SQLite3 ${OD_KEYCHAIN_TARGET} od::options)

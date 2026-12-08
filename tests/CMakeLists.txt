@@ -44,6 +44,17 @@ qt_add_executable(od_provider_tests
 target_link_libraries(od_provider_tests PRIVATE od::infra od::core Qt6::Network Qt6::Test od::options)
 add_test(NAME integration.Providers COMMAND od_provider_tests)
 
+# Sandbox escape tests (spec 13.6) run a small dependency-free probe inside the platform sandbox.
+add_executable(od_sandbox_probe sandbox_probe/main.cpp)
+if(WIN32)
+  target_link_libraries(od_sandbox_probe PRIVATE ws2_32)
+endif()
+add_executable(od_sandbox_tests integration/SandboxTest.cpp)
+target_link_libraries(od_sandbox_tests PRIVATE od::infra Qt6::Network GTest::gtest od::options)
+target_compile_definitions(od_sandbox_tests PRIVATE OD_SANDBOX_PROBE="$<TARGET_FILE:od_sandbox_probe>")
+add_dependencies(od_sandbox_tests od_sandbox_probe)
+add_test(NAME integration.Sandbox COMMAND od_sandbox_tests)
+
 if(OD_BUILD_FUZZERS)
   add_subdirectory(fuzz)
 endif()
