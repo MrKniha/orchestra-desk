@@ -1,5 +1,7 @@
 #include "PosixConfinement.hpp"
 
+#include <vector>
+
 #include <signal.h>
 #include <unistd.h>
 
@@ -17,8 +19,18 @@ namespace od::infra::sandbox::detail {
 
 long userProcessCount() {
 #ifdef Q_OS_MACOS
-  const int bytes = proc_listpids(PROC_UID_ONLY, getuid(), nullptr, 0);
-  return bytes > 0 ? bytes / static_cast<int>(sizeof(pid_t)) : 0;
+  // Without a buffer proc_listpids returns a size hint for all processes, so list them for real.
+  const int hint = proc_listpids(PROC_UID_ONLY, getuid(), nullptr, 0);
+  if (hint <= 0) {
+    return 0;
+  }
+  std::vector<pid_t> pids(static_cast<std::size_t>(hint) / sizeof(pid_t) + 16);
+  const int bytes = proc_listpids(PROC_UID_ONLY, getuid(), pids.data(), static_cast<int>(pids.size() * sizeof(pid_t)));
+  long n = 0;
+  for (int i = 0; i < bytes / static_cast<int>(sizeof(pid_t)); ++i) {
+    n += pids[static_cast<std::size_t>(i)] != 0 ? 1 : 0;
+  }
+  return n;
 #else
   long n = 0;
   const auto uid = getuid();

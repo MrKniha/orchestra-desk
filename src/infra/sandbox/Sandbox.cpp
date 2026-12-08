@@ -10,9 +10,28 @@ namespace fs = std::filesystem;
 
 std::map<std::string, std::string> filteredEnvironment(const std::map<std::string, std::string>& extra) {
   static const char* const kKeep[] = {
-      "PATH",       "LANG",        "LC_ALL", "LC_CTYPE", "TZ",
+      "PATH",
+      "LANG",
+      "LC_ALL",
+      "LC_CTYPE",
+      "TZ",
 #ifdef Q_OS_WIN
-      "SystemRoot", "SystemDrive", "windir", "ComSpec",  "PATHEXT", "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE",
+      "SystemRoot",
+      "SystemDrive",
+      "windir",
+      "ComSpec",
+      "PATHEXT",
+      "NUMBER_OF_PROCESSORS",
+      "PROCESSOR_ARCHITECTURE",
+      // CreateProcess fails with ERROR_ENVVAR_NOT_FOUND for app containers when these are missing.
+      "TEMP",
+      "TMP",
+      "USERPROFILE",
+      "LOCALAPPDATA",
+      "APPDATA",
+      "HOMEDRIVE",
+      "HOMEPATH",
+      "USERNAME",
 #endif
   };
   const auto sys = QProcessEnvironment::systemEnvironment();
