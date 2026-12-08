@@ -24,7 +24,7 @@ enum class Scope : std::uint8_t { Global, Project, Agent, Task };
 struct Rule {
   std::string id;  // shown as the reason
   Scope scope = Scope::Global;
-  std::string scopeId;  // project, agent or task id; empty for Global
+  std::string scopeId;     // project, agent or task id; empty for Global
   std::string tool = "*";  // "builtin:fs.write", "mcp:server:*", "*"
   std::optional<RiskClass> risk;
   std::vector<std::string> paths;     // globs over absolute, normalized paths: * within a segment, ** across

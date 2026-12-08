@@ -52,11 +52,8 @@ TEST(PermissionEngine, PathsOutsideRootsAreDenied) {
 TEST(PermissionEngine, NarrowerScopeWinsAndDenyWinsWithinScope) {
   Policy p = workspace();
   p.rules.push_back({.id = "g-allow-write", .tool = "builtin:fs.write", .decision = Decision::Allow});
-  p.rules.push_back({.id = "p-ask",
-                     .scope = Scope::Project,
-                     .scopeId = "p1",
-                     .tool = "builtin:fs.write",
-                     .decision = Decision::Ask});
+  p.rules.push_back(
+      {.id = "p-ask", .scope = Scope::Project, .scopeId = "p1", .tool = "builtin:fs.write", .decision = Decision::Ask});
   p.rules.push_back({.id = "t-allow-docs",
                      .scope = Scope::Task,
                      .scopeId = "t1",
@@ -107,7 +104,10 @@ TEST(PermissionEngine, GrantsAnswerAskButNeverDeny) {
   Policy p = workspace();
   p.rules.push_back({.id = "no-delete", .tool = "builtin:fs.delete", .decision = Decision::Deny});
   const std::vector<Grant> grants{
-      {.kind = Grant::Kind::Task, .scopeId = "t1", .tool = "builtin:fs.write", .risk = RiskClass::Write,
+      {.kind = Grant::Kind::Task,
+       .scopeId = "t1",
+       .tool = "builtin:fs.write",
+       .risk = RiskClass::Write,
        .target = "/ws/proj/out"},
       {.kind = Grant::Kind::Task, .scopeId = "t1", .tool = "builtin:fs.delete", .risk = RiskClass::Delete},
   };

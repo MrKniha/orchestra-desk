@@ -21,8 +21,8 @@ enum class RiskClass : std::uint8_t { Read, Write, Delete, Execute, Network, Ext
 }
 
 struct ToolCall {
-  std::string id;        // the model's tool_use id
-  std::string toolName;  // e.g. fs.write
+  std::string id;                  // the model's tool_use id
+  std::string toolName;            // e.g. fs.write
   std::string source = "builtin";  // builtin | mcp:<server> | skill:<name>
   nlohmann::json arguments = nlohmann::json::object();
   std::string requestedByAgent;  // empty: the chat assistant
@@ -34,7 +34,7 @@ struct ToolCall {
 
 struct ToolResult {
   bool ok = false;
-  std::string text;  // what the model sees
+  std::string text;                                   // what the model sees
   nlohmann::json details = nlohmann::json::object();  // what the timeline shows (diff, sizes, exit code, …)
   bool untrusted = false;  // content from outside (web, process output, foreign files) taints the context
 };

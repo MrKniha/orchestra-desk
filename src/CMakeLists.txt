@@ -18,6 +18,8 @@ add_library(od_core STATIC
   core/providers/Context.cpp
   core/providers/MockProvider.cpp
   core/tools/Tool.cpp
+  core/tools/Paths.cpp
+  core/tools/Diff.cpp
   core/permissions/Permission.cpp
   core/audit/Audit.cpp)
 add_library(od::core ALIAS od_core)
