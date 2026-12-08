@@ -1,6 +1,11 @@
 #include "ChatController.hpp"
 
+#include <algorithm>
+
+#include <QPointer>
+
 #include "od/core/providers/Context.hpp"
+#include "od/core/tools/Untrusted.hpp"
 #include "od/infra/db/ConversationRepository.hpp"
 
 Q_DECLARE_METATYPE(std::vector<od::core::chat::SearchHit>)
@@ -134,6 +139,13 @@ void ChatController::setProvider(core::providers::IModelProvider* provider, std:
   model_ = std::move(model);
 }
 
+void ChatController::setTools(core::tools::ToolExecutor* executor, const core::tools::ToolRegistry* registry,
+                              core::tools::ToolContext context) {
+  executor_ = registry != nullptr ? executor : nullptr;
+  registry_ = registry;
+  toolContext_ = std::move(context);
+}
+
 void ChatController::startGeneration() {
   if (gen_ || current_.isEmpty()) {
     return;
@@ -172,6 +184,11 @@ void ChatController::startGeneration() {
   request.system = options_.systemPrompt;
   request.maxTokens = options_.maxOutputTokens;
   request.messages = std::move(fit.messages);
+  if (executor_ != nullptr && caps.toolUse) {
+    request.tools = registry_->definitions();
+    const std::string rules(core::tools::securityRules());
+    request.system = request.system.empty() ? rules : rules + "\n" + request.system;
+  }
 
   const std::int64_t now = clock_.wallTimeUs();
   Generation g;
@@ -184,11 +201,97 @@ void ChatController::startGeneration() {
                       std::string(),
                       now,
                       model_.empty() ? std::nullopt : std::optional<std::string>(model_)};
+  g.serial = ++nextSerial_;
+  g.request = std::move(request);
   messages_.append({g.message, 1, 1});
   gen_ = std::move(g);
   emit generatingChanged(true);
+  streamRound();
+}
+
+void ChatController::streamRound() {
+  gen_->round.clear();
+  gen_->results.clear();
+  gen_->nextTool = 0;
+  gen_->runningTools = false;
   gen_->handle =
-      provider_->stream(std::move(request), this, [this](const core::providers::StreamEvent& e) { onStreamEvent(e); });
+      gen_->provider->stream(gen_->request, this, [this](const core::providers::StreamEvent& e) { onStreamEvent(e); });
+}
+
+void ChatController::runNextTool() {
+  namespace p = core::providers;
+  auto& g = *gen_;
+  while (g.nextTool < g.round.size() && g.round[g.nextTool].kind != p::ContentBlock::Kind::ToolUse) {
+    ++g.nextTool;
+  }
+  if (g.nextTool >= g.round.size()) {
+    p::ChatMessage assistant{core::chat::Role::Assistant, std::move(g.round)};
+    p::ChatMessage results{core::chat::Role::User, std::move(g.results)};
+    g.request.messages.push_back(std::move(assistant));
+    g.request.messages.push_back(std::move(results));
+    if (++g.rounds >= kMaxToolRounds) {
+      emit generationError(tr("Stopped after %1 rounds of tool calls.").arg(kMaxToolRounds));
+      finishGeneration(core::events::EventStatus::Error, "tool round limit");
+      return;
+    }
+    streamRound();
+    return;
+  }
+  const auto& use = g.round[g.nextTool];
+  core::tools::ToolCall call;
+  call.id = use.toolUseId;
+  call.toolName = use.toolName;
+  call.arguments = use.input.is_object() ? use.input : nlohmann::json::object();
+  call.requestedByAgent = "chat";
+  core::tools::ToolContext context = toolContext_;
+  context.agentId = "chat";
+  context.taskId = g.message.conversationId;
+  g.runningTools = true;
+  emit toolStarted(QString::fromStdString(use.toolName));
+  executor_->run(std::move(call), std::move(context), isTainted(QString::fromStdString(g.message.conversationId)),
+                 [self = QPointer<ChatController>(this), serial = g.serial](const core::tools::ToolResult& result,
+                                                                            bool stopAgent) {
+                   if (self && self->gen_ && self->gen_->serial == serial) {
+                     self->onToolDone(result, stopAgent);
+                   }
+                 });
+}
+
+void ChatController::onToolDone(const core::tools::ToolResult& result, bool stopAgent) {
+  namespace p = core::providers;
+  auto& g = *gen_;
+  const auto& use = g.round[g.nextTool];
+  const QString conversation = QString::fromStdString(g.message.conversationId);
+  if (result.untrusted) {
+    tainted_.insert(conversation);
+    if (const auto found = core::tools::injectionSignals(result.text); !found.empty()) {
+      core::events::ActivityEvent ev;
+      ev.projectId = toolContext_.projectId;
+      ev.agentId = "chat";
+      ev.taskId = g.message.conversationId;
+      ev.type = core::events::EventType::Error;
+      ev.status = core::events::EventStatus::Ok;
+      ev.trustLevel = core::events::TrustLevel::Untrusted;
+      ev.summary = "Possible prompt injection in " + use.toolName + " output";
+      ev.outputJson = nlohmann::json{{"signals", found}, {"tool_use_id", use.toolUseId}}.dump();
+      bus_.publish(std::move(ev));
+    }
+  }
+  p::ContentBlock block;
+  block.kind = p::ContentBlock::Kind::ToolResult;
+  block.toolUseId = use.toolUseId;
+  block.isError = !result.ok;
+  const auto* tool = registry_->find(use.toolName);
+  block.text = core::tools::wrapAsData("builtin:" + (tool != nullptr ? tool->name() : use.toolName), result.text,
+                                       result.untrusted);
+  g.results.push_back(std::move(block));
+  g.runningTools = false;
+  if (stopAgent) {
+    finishGeneration(core::events::EventStatus::Cancelled, "denied and stopped by the user");
+    return;
+  }
+  ++g.nextTool;
+  runNextTool();
 }
 
 void ChatController::onStreamEvent(const core::providers::StreamEvent& e) {
@@ -203,6 +306,10 @@ void ChatController::onStreamEvent(const core::providers::StreamEvent& e) {
       }
       break;
     case Kind::TextDelta:
+      if (gen_->round.empty() || gen_->round.back().kind != core::providers::ContentBlock::Kind::Text) {
+        gen_->round.push_back(core::providers::ContentBlock::textBlock(std::string()));
+      }
+      gen_->round.back().text += e.text;
       gen_->message.text += e.text;
       messages_.appendDelta(QString::fromStdString(gen_->message.id), QString::fromStdString(e.text));
       if (!gen_->gotText) {
@@ -221,10 +328,23 @@ void ChatController::onStreamEvent(const core::providers::StreamEvent& e) {
       bus_.publish(std::move(ev));
       break;
     }
-    case Kind::Usage:
-      gen_->usage = e.usage;
+    case Kind::Usage:  // cumulative within a round; rounds add up
+      gen_->usage.inputTokens = gen_->usageBefore.inputTokens + e.usage.inputTokens;
+      gen_->usage.outputTokens = gen_->usageBefore.outputTokens + e.usage.outputTokens;
       break;
     case Kind::MessageEnd:
+      if (e.stopReason == "tool_use" && executor_ != nullptr &&
+          std::any_of(gen_->round.begin(), gen_->round.end(), [](const core::providers::ContentBlock& b) {
+            return b.kind == core::providers::ContentBlock::Kind::ToolUse;
+          })) {
+        gen_->usageBefore = gen_->usage;
+        if (!gen_->message.text.empty() && !gen_->message.text.ends_with('\n')) {
+          gen_->message.text += "\n\n";  // the next round's text starts a new paragraph
+          messages_.appendDelta(QString::fromStdString(gen_->message.id), QStringLiteral("\n\n"));
+        }
+        runNextTool();
+        break;
+      }
       if (e.stopReason == "refusal") {
         emit generationError(tr("The model declined to answer this request."));
       } else if (e.stopReason == "max_tokens") {
@@ -249,8 +369,16 @@ void ChatController::onStreamEvent(const core::providers::StreamEvent& e) {
     }
     case Kind::ToolUseStart:
     case Kind::ToolUseDelta:
-    case Kind::ToolUseEnd:
-      break;  // no tools are offered to the model before the Permission Manager exists (M4)
+      break;  // the parsed input arrives with ToolUseEnd
+    case Kind::ToolUseEnd: {
+      core::providers::ContentBlock b;
+      b.kind = core::providers::ContentBlock::Kind::ToolUse;
+      b.toolUseId = e.toolId;
+      b.toolName = e.toolName;
+      b.input = e.input.is_object() ? e.input : nlohmann::json::object();
+      gen_->round.push_back(std::move(b));
+      break;
+    }
   }
 }
 
@@ -258,8 +386,12 @@ void ChatController::stopGeneration() {
   if (!gen_) {
     return;
   }
+  const bool tools = gen_->runningTools;
   gen_->provider->cancel(gen_->handle);
   finishGeneration(core::events::EventStatus::Cancelled, "stopped by user");
+  if (tools && executor_ != nullptr) {
+    executor_->cancelAll();  // after finishing, so the cancelled tool's answer is ignored; one chat runs at a time
+  }
 }
 
 void ChatController::finishGeneration(core::events::EventStatus status, const std::string& detail) {

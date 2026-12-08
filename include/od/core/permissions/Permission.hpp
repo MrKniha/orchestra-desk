@@ -6,6 +6,8 @@
 #include <string_view>
 #include <vector>
 
+#include <nlohmann/json_fwd.hpp>
+
 #include "od/core/tools/Tool.hpp"
 
 namespace od::core::permissions {
@@ -76,6 +78,9 @@ struct Verdict {
 // Subagents get the intersection of policies (spec 11.2 inheritance): the most restrictive verdict wins.
 [[nodiscard]] Verdict decideAll(const std::vector<const Policy*>& policies, const std::vector<Grant>& grants,
                                 const Request& request);
+
+// Global rules from the config's security.rules (already schema-validated). Entries that do not parse are skipped.
+[[nodiscard]] std::vector<Rule> globalRulesFromJson(const nlohmann::json& rules);
 
 // "Allow for this agent in the project" is not offered for delete or for execute outside a sandbox (spec 5.10.3).
 [[nodiscard]] bool canGrantForAgent(RiskClass risk, bool sandboxed) noexcept;

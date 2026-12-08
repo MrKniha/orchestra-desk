@@ -1,3 +1,5 @@
+#include <nlohmann/json.hpp>
+
 #include <gtest/gtest.h>
 
 #include "od/core/permissions/Permission.hpp"
@@ -186,4 +188,22 @@ TEST(PermissionEngine, GlobDomainAndRootMatching) {
   EXPECT_FALSE(isUnder("/ws/projX", "/ws/proj"));
   EXPECT_TRUE(isUnder("C:/ws/a", "C:/"));
   EXPECT_TRUE(isUnder("/a", "/"));
+}
+
+TEST(PermissionConfig, ParsesGlobalRules) {
+  const auto rules = globalRulesFromJson(nlohmann::json::parse(R"([
+    {"id": "no-rm", "tool": "builtin:fs.delete", "decision": "deny"},
+    {"risk": "network", "domains": ["*.example.com"], "decision": "allow"},
+    {"risk": "teleport", "decision": "allow"},
+    {"decision": "maybe"},
+    42
+  ])"));
+  ASSERT_EQ(rules.size(), 2U);
+  EXPECT_EQ(rules[0].id, "no-rm");
+  EXPECT_EQ(rules[0].tool, "builtin:fs.delete");
+  EXPECT_EQ(rules[0].decision, Decision::Deny);
+  EXPECT_EQ(rules[1].risk, RiskClass::Network);
+  EXPECT_EQ(rules[1].domains, std::vector<std::string>{"*.example.com"});
+  EXPECT_EQ(rules[1].decision, Decision::Allow);
+  EXPECT_TRUE(globalRulesFromJson(nlohmann::json::object()).empty());
 }

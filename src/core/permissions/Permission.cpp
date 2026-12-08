@@ -2,6 +2,8 @@
 
 #include <algorithm>
 
+#include <nlohmann/json.hpp>
+
 namespace od::core::permissions {
 namespace {
 
@@ -83,6 +85,48 @@ Verdict defaultVerdict(const Request& q) {
 }
 
 }  // namespace
+
+std::vector<Rule> globalRulesFromJson(const nlohmann::json& rules) {
+  std::vector<Rule> out;
+  if (!rules.is_array()) {
+    return out;
+  }
+  const auto strings = [](const nlohmann::json& r, const char* key) {
+    std::vector<std::string> v;
+    if (const auto it = r.find(key); it != r.end() && it->is_array()) {
+      for (const auto& e : *it) {
+        if (e.is_string()) {
+          v.push_back(e.get<std::string>());
+        }
+      }
+    }
+    return v;
+  };
+  for (const auto& r : rules) {
+    if (!r.is_object()) {
+      continue;
+    }
+    const std::string decision = r.value("decision", "");
+    Rule rule;
+    rule.decision = decision == "allow" ? Decision::Allow : decision == "deny" ? Decision::Deny : Decision::Ask;
+    if (decision != "allow" && decision != "deny" && decision != "ask") {
+      continue;
+    }
+    rule.id = r.value("id", "config rule " + std::to_string(out.size() + 1));
+    rule.tool = r.value("tool", "*");
+    if (r.contains("risk")) {
+      rule.risk = tools::riskClassFromString(r.value("risk", ""));
+      if (!rule.risk) {
+        continue;
+      }
+    }
+    rule.paths = strings(r, "paths");
+    rule.domains = strings(r, "domains");
+    rule.programs = strings(r, "programs");
+    out.push_back(std::move(rule));
+  }
+  return out;
+}
 
 std::string_view toString(Decision d) noexcept {
   return d == Decision::Allow ? "allow" : d == Decision::Ask ? "ask" : "deny";

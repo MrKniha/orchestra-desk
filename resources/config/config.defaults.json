@@ -4,7 +4,14 @@
   "appearance": { "theme": "system", "density": "comfortable", "fontScale": 1.0, "reducedMotion": "system" },
   "logging": { "level": "info" },
   "projects": { "root": "" },
-  "security": { "allowUnsandboxedExecution": false, "permissionTimeoutSec": 0, "loadRemoteImages": false },
+  "security": {
+    "allowUnsandboxedExecution": false,
+    "permissionTimeoutSec": 0,
+    "loadRemoteImages": false,
+    "workspace": "",
+    "trustTaintedContext": false,
+    "rules": []
+  },
   "limits": {
     "maxAgents": 8,
     "maxParallelTasks": 4,

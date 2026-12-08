@@ -33,6 +33,8 @@ class MainWindow final : public QMainWindow {
   void setTokens(const DesignTokens& tokens);
   void showEmptyState(bool empty);
   void setModelLabel(const QString& text);
+  void setPendingPermissions(int count);  // status bar counter, hidden at 0
+  [[nodiscard]] QPushButton* pendingPermissionsButton() const noexcept { return pending_; }
   void setAssistantState(MascotState state);                   // status bar and sidebar mascot
   void showNotice(const QString& text, int timeoutMs = 8000);  // status bar message
 
@@ -52,6 +54,7 @@ class MainWindow final : public QMainWindow {
   void killSwitchRequested();
   void newChatRequested();
   void settingsRequested();
+  void pendingPermissionsClicked();
 
  private:
   QWidget* buildEmptyState();
@@ -67,6 +70,7 @@ class MainWindow final : public QMainWindow {
   QPushButton* killSwitch_ = nullptr;
   MascotWidget* statusMascot_ = nullptr;
   QLabel* modelLabel_ = nullptr;
+  QPushButton* pending_ = nullptr;
 };
 
 }  // namespace od::ui

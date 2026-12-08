@@ -109,6 +109,12 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   connect(killSwitch_, &QPushButton::clicked, this, &MainWindow::killSwitchRequested);
   statusBar()->addWidget(statusMascot_);
   statusBar()->addWidget(modelLabel_, 1);
+  pending_ = new QPushButton(this);
+  pending_->setObjectName(QStringLiteral("PendingPermissions"));
+  pending_->setFlat(true);
+  pending_->setVisible(false);
+  connect(pending_, &QPushButton::clicked, this, &MainWindow::pendingPermissionsClicked);
+  statusBar()->addPermanentWidget(pending_);
   statusBar()->addPermanentWidget(killSwitch_);
 
   setTabOrder(sidebar_->newChatButton(), sidebar_->searchField());
@@ -155,6 +161,12 @@ void MainWindow::setTokens(const DesignTokens& tokens) {
   for (auto* m : {sidebar_->mascot(), bigMascot_, statusMascot_}) {
     m->setTokens(tokens);
   }
+}
+
+void MainWindow::setPendingPermissions(int count) {
+  pending_->setText(tr("%n waiting for approval", nullptr, count));
+  pending_->setAccessibleName(pending_->text());
+  pending_->setVisible(count > 0);
 }
 
 void MainWindow::setModelLabel(const QString& text) {

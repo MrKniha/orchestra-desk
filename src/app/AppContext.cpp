@@ -5,13 +5,16 @@
 #include <QStandardPaths>
 
 #include "od/core/BuildInfo.hpp"
+#include "od/core/permissions/Permission.hpp"
 #include "od/core/providers/MockProvider.hpp"
 #include "od/infra/db/ActivityRepository.hpp"
 #include "od/infra/db/AppSchema.hpp"
+#include "od/infra/db/AuditRepository.hpp"
 #include "od/infra/keychain/KeychainSecretStore.hpp"
 #include "od/infra/logging/Log.hpp"
 #include "od/infra/logging/Redactor.hpp"
 #include "od/infra/providers/HttpModelProvider.hpp"
+#include "od/infra/tools/BuiltinTools.hpp"
 
 namespace od::app {
 namespace {
@@ -100,11 +103,77 @@ AppContext::AppContext(AppOptions options)
     }
   }
   providers_->add(mock ? std::move(mock) : std::make_unique<core::providers::MockProvider>());
+
+  // Tools (spec M4). The sandbox is probed once; without it process.run is refused unless the user allowed
+  // unsandboxed execution.
+  sandbox_ = infra::sandbox::makePlatformSandbox();
+  unconfined_ = infra::sandbox::makeUnconfined();
+  logger_->info("sandbox: {} ({})", sandbox_->name(), sandbox_->available() ? "available" : "unavailable");
+  tools_ = std::make_unique<core::tools::ToolRegistry>();
+  infra::tools::registerBuiltinTools(
+      *tools_,
+      {sandbox_.get(), unconfined_.get(), [flag = &allowUnsandboxed_] { return flag->load(); }, httpClient_.get()});
+  toolExecutor_ = std::make_unique<core::tools::ToolExecutor>(
+      *tools_, *eventBus_, clock_,
+      [writer = dbWriter_.get()](core::audit::AuditEntry entry) {
+        writer->post(
+            [entry = std::move(entry)](infra::db::Database& db) { infra::db::AuditRepository::append(db, entry); });
+      },
+      [redactor](std::string_view text) { return redactor->redact(text); });
+  applySecurityConfig();
+}
+
+void AppContext::killSwitch() {
+  logger_->warn("kill switch: stopping all tools and model requests");
+  const std::size_t tools = toolExecutor_->running();
+  toolExecutor_->cancelAll();
+  providers_->cancelAll();
+  core::events::ActivityEvent ev;
+  ev.projectId = "global";
+  ev.type = core::events::EventType::KillSwitch;
+  ev.status = core::events::EventStatus::Ok;
+  ev.summary = "Kill switch: everything stopped";
+  ev.outputJson = nlohmann::json{{"scope", "app"}, {"tools_cancelled", tools}}.dump();
+  eventBus_->publish(std::move(ev));
+  core::audit::AuditEntry a;
+  a.projectId = "global";
+  a.timeUs = clock_.wallTimeUs();
+  a.actor = "user";
+  a.action = "kill_switch";
+  a.target = "app";
+  a.paramsJson = "{}";
+  a.result = "ok";
+  dbWriter_->post([a = std::move(a)](infra::db::Database& db) { infra::db::AuditRepository::append(db, a); });
+}
+
+void AppContext::applySecurityConfig() {
+  const auto& sec = config_->effective()["security"];
+  std::filesystem::path workspace = sec.value("workspace", "");
+  if (workspace.empty()) {
+    workspace = dataDir_ / "workspace";
+  }
+  std::error_code ec;
+  std::filesystem::create_directories(workspace, ec);
+  if (ec) {
+    logger_->warn("workspace {} not usable: {}", workspace.string(), ec.message());
+  }
+  workspace = std::filesystem::weakly_canonical(workspace, ec);
+  toolContext_.roots = {workspace};
+  toolContext_.backupDir = dataDir_ / "backups";
+  toolContext_.projectId = "global";
+
+  core::permissions::Policy policy;
+  policy.workspaceRoots = {workspace.generic_string()};
+  policy.rules = core::permissions::globalRulesFromJson(sec.value("rules", nlohmann::json::array()));
+  policy.trustTaintedContext = sec.value("trustTaintedContext", false);
+  allowUnsandboxed_ = sec.value("allowUnsandboxedExecution", false);
+  toolExecutor_->setPolicy(std::move(policy));
 }
 
 AppContext::~AppContext() {
-  providers_.reset();   // cancels streams
-  httpClient_.reset();  // stops the network thread
+  toolExecutor_.reset();  // cancels running tools and waits for them
+  providers_.reset();     // cancels streams
+  httpClient_.reset();    // stops the network thread
   eventBus_.reset();
   dbReader_.reset();  // waits for running queries
   dbWriter_.reset();  // drains pending writes

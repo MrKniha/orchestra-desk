@@ -1,6 +1,7 @@
 #pragma once
 
 #include <optional>
+#include <set>
 #include <vector>
 
 #include <QObject>
@@ -9,6 +10,7 @@
 #include "od/core/chat/Chat.hpp"
 #include "od/core/events/EventBus.hpp"
 #include "od/core/providers/Provider.hpp"
+#include "od/core/tools/ToolExecutor.hpp"
 #include "od/core/util/Clock.hpp"
 #include "od/core/util/Uuid.hpp"
 #include "od/infra/db/DbReadPool.hpp"
@@ -42,6 +44,13 @@ class ChatController final : public QObject {
   void setGenerationOptions(GenerationOptions options) { options_ = std::move(options); }
   [[nodiscard]] bool isGenerating() const noexcept { return gen_.has_value(); }
 
+  // Tools offered to tool-capable models (M4). nullptr executor = no tools. The registry must outlive this object.
+  void setTools(core::tools::ToolExecutor* executor, const core::tools::ToolRegistry* registry,
+                core::tools::ToolContext context);
+  // The conversation saw untrusted tool output, so risky actions always ask (spec 11.2 taint tracking).
+  [[nodiscard]] bool isTainted(const QString& conversationId) const { return tainted_.contains(conversationId); }
+  static constexpr int kMaxToolRounds = 25;
+
  public slots:
   void loadConversations();
   void newChat();  // empty state; the conversation is created with the first message
@@ -63,11 +72,15 @@ class ChatController final : public QObject {
   void firstTokenReceived();
   void generationError(const QString& message);
   void contextTruncated(int droppedMessages);
+  void toolStarted(const QString& summary);
 
  private:
   void appendMessage(const std::optional<std::string>& parentId, core::chat::Role role, const QString& text);
   void reloadMessages();
   void startGeneration();
+  void streamRound();
+  void runNextTool();
+  void onToolDone(const core::tools::ToolResult& result, bool stopAgent);
   void onStreamEvent(const core::providers::StreamEvent& e);
   void finishGeneration(core::events::EventStatus status, const std::string& detail);
   void touch(const std::string& conversationId, std::int64_t nowUs);
@@ -90,11 +103,27 @@ class ChatController final : public QObject {
     std::int64_t startedUs = 0;
     bool gotText = false;
     core::providers::Usage usage;
+    // Tool use loop: the request is re-sent with the assistant's tool calls and their results appended. The tool
+    // exchange lives only for this turn; shortcut: later turns see the final text only, persist tool blocks when
+    // agents need them (M8).
+    std::uint64_t serial = 0;
+    core::providers::ModelRequest request;
+    std::vector<core::providers::ContentBlock> round;  // assistant blocks of the running round
+    std::vector<core::providers::ContentBlock> results;
+    std::size_t nextTool = 0;
+    int rounds = 0;
+    bool runningTools = false;
+    core::providers::Usage usageBefore;  // totals of finished rounds
   };
   core::providers::IModelProvider* provider_ = nullptr;
   std::string model_;
   GenerationOptions options_;
   std::optional<Generation> gen_;
+  std::uint64_t nextSerial_ = 0;
+  core::tools::ToolExecutor* executor_ = nullptr;
+  const core::tools::ToolRegistry* registry_ = nullptr;
+  core::tools::ToolContext toolContext_;
+  std::set<QString> tainted_;  // shortcut: in memory only; a restart forgets taint, persist it with projects (M7)
 };
 
 }  // namespace od::app

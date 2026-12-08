@@ -6,6 +6,7 @@
 
 namespace od::ui {
 class MainWindow;
+class PermissionPrompter;
 class ThemeManager;
 }  // namespace od::ui
 
@@ -40,6 +41,7 @@ class Shell final : public QObject {
   std::unique_ptr<ChatController> chat_;
   std::unique_ptr<ProviderService> providers_;
   std::unique_ptr<ui::MainWindow> window_;
+  ui::PermissionPrompter* prompter_ = nullptr;  // owned by the window
 };
 
 }  // namespace od::app

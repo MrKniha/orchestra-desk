@@ -21,6 +21,7 @@ add_library(od_core STATIC
   core/tools/ITool.cpp
   core/tools/Paths.cpp
   core/tools/Diff.cpp
+  core/tools/Untrusted.cpp
   ${PROJECT_SOURCE_DIR}/include/od/core/tools/ToolExecutor.hpp
   core/tools/ToolExecutor.cpp
   core/permissions/Permission.cpp
@@ -77,6 +78,7 @@ add_library(od_ui STATIC
   ${PROJECT_SOURCE_DIR}/include/od/ui/mascot/Mascot.hpp
   ${PROJECT_SOURCE_DIR}/include/od/ui/chat/ChatView.hpp
   ${PROJECT_SOURCE_DIR}/include/od/ui/chat/Composer.hpp
+  ${PROJECT_SOURCE_DIR}/include/od/ui/permissions/PermissionDialog.hpp
   ui/MainWindow.cpp
   ui/Sidebar.cpp
   ui/SettingsDialog.cpp
@@ -85,7 +87,8 @@ add_library(od_ui STATIC
   ui/markdown/CodeTokenizer.cpp
   ui/markdown/MarkdownRenderer.cpp
   ui/chat/ChatView.cpp
-  ui/chat/Composer.cpp)
+  ui/chat/Composer.cpp
+  ui/permissions/PermissionDialog.cpp)
 add_library(od::ui ALIAS od_ui)
 target_link_libraries(od_ui PUBLIC od::core Qt6::Widgets PRIVATE md4c::md4c od::options)
 
