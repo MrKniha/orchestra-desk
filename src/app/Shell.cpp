@@ -8,12 +8,14 @@
 #include "od/ui/MainWindow.hpp"
 #include "od/ui/SettingsDialog.hpp"
 #include "od/ui/Sidebar.hpp"
+#include "od/ui/activity/ActivityPanel.hpp"
 #include "od/ui/chat/ChatView.hpp"
 #include "od/ui/chat/Composer.hpp"
 #include "od/ui/mascot/Mascot.hpp"
 #include "od/ui/permissions/PermissionDialog.hpp"
 #include "od/ui/theme/Theme.hpp"
 
+#include "ActivityModel.hpp"
 #include "AppContext.hpp"
 #include "ChatController.hpp"
 #include "ProviderService.hpp"
@@ -104,6 +106,8 @@ Shell::Shell(AppContext& context, QObject* parent)
       d->activateWindow();
     }
   });
+  activity_ = std::make_unique<ActivityModel>(context_.dbReader(), context_.dbWriter(), context_.eventBus());
+  w.activityPanel()->setModel(activity_.get());
   c.setTools(&context_.toolExecutor(), &context_.tools(), context_.toolContext());
   connect(&c, &ChatController::toolStarted, this, [this] { window_->setAssistantState(ui::MascotState::Working); });
   applyProvider();

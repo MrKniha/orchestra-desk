@@ -2,15 +2,19 @@
 #include <fstream>
 
 #include <QLineEdit>
+#include <QListView>
+#include <QPlainTextEdit>
 #include <QPushButton>
 #include <QSignalSpy>
 #include <QTest>
 
 #include "od/core/providers/MockProvider.hpp"
 #include "od/ui/SettingsDialog.hpp"
+#include "od/ui/activity/ActivityPanel.hpp"
 #include "od/ui/chat/Composer.hpp"
 #include "od/ui/permissions/PermissionDialog.hpp"
 
+#include "ActivityModel.hpp"
 #include "AppContext.hpp"
 #include "ChatController.hpp"
 
@@ -303,6 +307,48 @@ class ChatFlowTest : public QObject {
     QVERIFY(answers.size() == 3 && answers[2] == PromptAnswer::Deny);
     QCOMPARE(prompter.pending(), 0);
     QVERIFY(!pending.isEmpty());
+  }
+
+  void activityTimelinePagesFiltersAndShowsDiffs() {
+    using od::core::events::ActivityEvent;
+    using od::core::events::EventType;
+    for (int i = 0; i < 450; ++i) {
+      ActivityEvent e;
+      e.projectId = "global";
+      e.type = i % 2 == 0 ? EventType::ToolCall : EventType::Message;
+      e.status = od::core::events::EventStatus::Ok;
+      e.summary = "event " + std::to_string(i);
+      ctx_->eventBus().publish(e);
+    }
+    od::app::ActivityModel model(ctx_->dbReader(), ctx_->dbWriter(), ctx_->eventBus(), "global", 200);
+    od::ui::ActivityPanel panel;
+    panel.setModel(&model);
+    QVERIFY(waitFor([&] { return model.rowCount() == 200; }));
+    QCOMPARE(model.data(model.index(0), Qt::DisplayRole).toString(), QStringLiteral("event 449"));  // newest first
+    model.fetchMore({});
+    QVERIFY(waitFor([&] { return model.rowCount() == 400; }));
+    model.fetchMore({});
+    QVERIFY(waitFor([&] { return model.rowCount() == 450; }));
+    QVERIFY(!model.canFetchMore({}));
+
+    ActivityEvent change;
+    change.projectId = "global";
+    change.type = EventType::FileChange;
+    change.status = od::core::events::EventStatus::Ok;
+    change.summary = "Modify a.txt";
+    change.outputJson = R"({"path":"a.txt","diff":"@@ -1 +1 @@\n-old\n+new\n"})";
+    ctx_->eventBus().publish(change);
+    QCOMPARE(model.rowCount(), 451);  // live, on top
+    panel.filter()->setType(QStringLiteral("file_change"));
+    QCOMPARE(panel.filter()->rowCount(), 1);
+    panel.list()->setCurrentIndex(panel.filter()->index(0, 0));
+    QVERIFY(panel.details()->toPlainText().contains(QStringLiteral("Modify a.txt")));
+    QVERIFY(!panel.details()->toPlainText().contains(QStringLiteral("+new")));  // the diff has its own box
+    QVERIFY(panel.diff()->toPlainText().contains(QStringLiteral("+new")));
+    QVERIFY(!panel.diff()->isHidden());
+    panel.filter()->setType(QString());
+    panel.filter()->setText(QStringLiteral("event 44"));
+    QCOMPARE(panel.filter()->rowCount(), 11);  // 44, 440..449
   }
 };
 

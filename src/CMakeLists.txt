@@ -79,6 +79,7 @@ add_library(od_ui STATIC
   ${PROJECT_SOURCE_DIR}/include/od/ui/chat/ChatView.hpp
   ${PROJECT_SOURCE_DIR}/include/od/ui/chat/Composer.hpp
   ${PROJECT_SOURCE_DIR}/include/od/ui/permissions/PermissionDialog.hpp
+  ${PROJECT_SOURCE_DIR}/include/od/ui/activity/ActivityPanel.hpp
   ui/MainWindow.cpp
   ui/Sidebar.cpp
   ui/SettingsDialog.cpp
@@ -88,13 +89,15 @@ add_library(od_ui STATIC
   ui/markdown/MarkdownRenderer.cpp
   ui/chat/ChatView.cpp
   ui/chat/Composer.cpp
-  ui/permissions/PermissionDialog.cpp)
+  ui/permissions/PermissionDialog.cpp
+  ui/activity/ActivityPanel.cpp)
 add_library(od::ui ALIAS od_ui)
 target_link_libraries(od_ui PUBLIC od::core Qt6::Widgets PRIVATE md4c::md4c od::options)
 
 # app library (AppContext) is separate from main() so tests can construct it.
 add_library(od_app STATIC
   app/AppContext.cpp
+  app/ActivityModel.cpp
   app/ChatModels.cpp
   app/ChatController.cpp
   app/Shell.cpp

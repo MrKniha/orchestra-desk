@@ -12,6 +12,7 @@
 #include <QVBoxLayout>
 
 #include "od/ui/Sidebar.hpp"
+#include "od/ui/activity/ActivityPanel.hpp"
 #include "od/ui/chat/ChatView.hpp"
 #include "od/ui/chat/Composer.hpp"
 #include "od/ui/mascot/Mascot.hpp"
@@ -61,7 +62,8 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
 
   rightPanel_ = new QTabWidget(splitter_);
   rightPanel_->setObjectName(QStringLiteral("RightPanel"));
-  rightPanel_->addTab(placeholder(tr("Activity timeline arrives in M4."), rightPanel_), tr("Activity"));
+  activity_ = new ActivityPanel(rightPanel_);
+  rightPanel_->addTab(activity_, tr("Activity"));
   rightPanel_->addTab(placeholder(tr("Artifacts arrive in M7."), rightPanel_), tr("Artifacts"));
   rightPanel_->addTab(placeholder(tr("Agent detail arrives in M9."), rightPanel_), tr("Agent detail"));
   rightPanel_->addTab(placeholder(tr("MCP log arrives in M5."), rightPanel_), tr("MCP log"));

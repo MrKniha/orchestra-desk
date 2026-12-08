@@ -104,11 +104,10 @@ AppContext::AppContext(AppOptions options)
   }
   providers_->add(mock ? std::move(mock) : std::make_unique<core::providers::MockProvider>());
 
-  // Tools (spec M4). The sandbox is probed once; without it process.run is refused unless the user allowed
-  // unsandboxed execution.
+  // Tools (spec M4). The sandbox is probed on first use (it starts a process); without it process.run is refused unless
+  // the user allowed unsandboxed execution.
   sandbox_ = infra::sandbox::makePlatformSandbox();
   unconfined_ = infra::sandbox::makeUnconfined();
-  logger_->info("sandbox: {} ({})", sandbox_->name(), sandbox_->available() ? "available" : "unavailable");
   tools_ = std::make_unique<core::tools::ToolRegistry>();
   infra::tools::registerBuiltinTools(
       *tools_,
