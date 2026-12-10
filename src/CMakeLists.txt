@@ -132,6 +132,8 @@ add_library(od_app STATIC
   app/Shell.cpp
   app/ShellProjects.cpp
   app/ShellAgents.cpp
+  app/UiWatchdog.cpp
+  app/UiWatchdog.hpp
   app/ProviderService.cpp
   app/McpManager.cpp
   app/ProjectsManager.cpp

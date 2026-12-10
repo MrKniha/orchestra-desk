@@ -67,48 +67,53 @@ std::optional<McpServerConfig> McpManager::parseServer(const json& j, const json
     error = "server entry is not an object";
     return std::nullopt;
   }
-  McpServerConfig c;
-  c.name = j.value("name", std::string());
-  static const std::regex kName("^[A-Za-z0-9_-]{1,32}$");
-  if (!std::regex_match(c.name, kName)) {
-    error = "server name must be 1-32 letters, digits, '_' or '-': '" + c.name + "'";
-    return std::nullopt;
-  }
-  c.transport = j.value("transport", std::string("stdio"));
-  c.command = j.value("command", std::string());
-  if (const auto a = j.find("args"); a != j.end() && a->is_array()) {
-    for (const auto& x : *a) {
-      if (x.is_string()) {
-        c.args.push_back(x.get<std::string>());
+  try {
+    McpServerConfig c;
+    c.name = j.value("name", std::string());
+    static const std::regex kName("^[A-Za-z0-9_-]{1,32}$");
+    if (!std::regex_match(c.name, kName)) {
+      error = "server name must be 1-32 letters, digits, '_' or '-': '" + c.name + "'";
+      return std::nullopt;
+    }
+    c.transport = j.value("transport", std::string("stdio"));
+    c.command = j.value("command", std::string());
+    if (const auto a = j.find("args"); a != j.end() && a->is_array()) {
+      for (const auto& x : *a) {
+        if (x.is_string()) {
+          c.args.push_back(x.get<std::string>());
+        }
       }
     }
-  }
-  c.env = stringMap(j.value("env", json::object()));
-  c.url = j.value("url", std::string());
-  c.headers = stringMap(j.value("headers", json::object()));
-  c.trusted = j.value("trusted", false);
-  c.enabled = j.value("enabled", true);
-  c.network = j.value("network", false);
-  c.writableWorkspace = j.value("writableWorkspace", false);
-  c.maxCallsPerMinute = j.value("maxCallsPerMinute", 60);
-  if (defaults.is_object()) {
-    c.initializeTimeout = std::chrono::seconds(defaults.value("initializeTimeoutSec", 30));
-    c.callTimeout = std::chrono::seconds(defaults.value("toolCallTimeoutSec", 120));
-    c.maxResponseBytes = defaults.value("maxResponseBytes", std::size_t{10U * 1024U * 1024U});
-  }
-  if (c.transport == "stdio" && c.command.empty()) {
-    error = c.name + ": stdio server needs a command";
+    c.env = stringMap(j.value("env", json::object()));
+    c.url = j.value("url", std::string());
+    c.headers = stringMap(j.value("headers", json::object()));
+    c.trusted = j.value("trusted", false);
+    c.enabled = j.value("enabled", true);
+    c.network = j.value("network", false);
+    c.writableWorkspace = j.value("writableWorkspace", false);
+    c.maxCallsPerMinute = j.value("maxCallsPerMinute", 60);
+    if (defaults.is_object()) {
+      c.initializeTimeout = std::chrono::seconds(defaults.value("initializeTimeoutSec", 30));
+      c.callTimeout = std::chrono::seconds(defaults.value("toolCallTimeoutSec", 120));
+      c.maxResponseBytes = defaults.value("maxResponseBytes", std::size_t{10U * 1024U * 1024U});
+    }
+    if (c.transport == "stdio" && c.command.empty()) {
+      error = c.name + ": stdio server needs a command";
+      return std::nullopt;
+    }
+    if ((c.transport == "http" || c.transport == "sse") && c.url.empty()) {
+      error = c.name + ": " + c.transport + " server needs a url";
+      return std::nullopt;
+    }
+    if (c.transport != "stdio" && c.transport != "http" && c.transport != "sse") {
+      error = c.name + ": unknown transport " + c.transport;
+      return std::nullopt;
+    }
+    return c;
+  } catch (const json::exception& e) {  // a field of the wrong type (found by od_fuzz_mcp_config)
+    error = std::string("invalid server entry: ") + e.what();
     return std::nullopt;
   }
-  if ((c.transport == "http" || c.transport == "sse") && c.url.empty()) {
-    error = c.name + ": " + c.transport + " server needs a url";
-    return std::nullopt;
-  }
-  if (c.transport != "stdio" && c.transport != "http" && c.transport != "sse") {
-    error = c.name + ": unknown transport " + c.transport;
-    return std::nullopt;
-  }
-  return c;
 }
 
 json McpManager::importClaudeDesktop(const json& doc, std::vector<std::string>& problems) {
@@ -130,27 +135,31 @@ json McpManager::importClaudeDesktop(const json& doc, std::vector<std::string>& 
       problems.push_back(rawName + ": skipped (not an object)");
       continue;
     }
-    json e = {{"name", name}, {"trusted", false}, {"enabled", true}};
-    if (s.contains("command")) {
-      e["transport"] = "stdio";
-      e["command"] = s.value("command", std::string());
-      e["args"] = s.value("args", json::array());
-      e["env"] = s.value("env", json::object());
-    } else if (s.contains("url")) {
-      const auto type = s.value("type", std::string());
-      e["transport"] = type == "sse" ? "sse" : "http";
-      e["url"] = s.value("url", std::string());
-      if (s.contains("headers")) {
-        e["headers"] = s["headers"];
+    try {
+      json e = {{"name", name}, {"trusted", false}, {"enabled", true}};
+      if (s.contains("command")) {
+        e["transport"] = "stdio";
+        e["command"] = s.value("command", std::string());
+        e["args"] = s.value("args", json::array());
+        e["env"] = s.value("env", json::object());
+      } else if (s.contains("url")) {
+        const auto type = s.value("type", std::string());
+        e["transport"] = type == "sse" ? "sse" : "http";
+        e["url"] = s.value("url", std::string());
+        if (s.contains("headers")) {
+          e["headers"] = s["headers"];
+        }
+      } else {
+        problems.push_back(rawName + ": skipped (no command or url)");
+        continue;
       }
-    } else {
-      problems.push_back(rawName + ": skipped (no command or url)");
-      continue;
+      if (e.value("env", json::object()).size() > 0 || e.value("headers", json::object()).size() > 0) {
+        problems.push_back(rawName + ": move secret values to the keychain and use ${secret:NAME}");
+      }
+      out.push_back(std::move(e));
+    } catch (const json::exception&) {  // a field of the wrong type (found by od_fuzz_mcp_config)
+      problems.push_back(rawName + ": skipped (invalid fields)");
     }
-    if (e.value("env", json::object()).size() > 0 || e.value("headers", json::object()).size() > 0) {
-      problems.push_back(rawName + ": move secret values to the keychain and use ${secret:NAME}");
-    }
-    out.push_back(std::move(e));
   }
   return out;
 }

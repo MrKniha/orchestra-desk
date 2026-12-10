@@ -22,6 +22,7 @@ class Redactor {
   struct Rule {
     std::regex pattern;
     std::string replacement;
+    std::vector<std::string> triggers;  // lowercase; the regex runs only when the text contains one of them
   };
   std::vector<Rule> rules_;
   std::vector<std::string> knownSecrets_;

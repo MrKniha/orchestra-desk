@@ -78,6 +78,12 @@ target_link_libraries(od_chat_flow_tests PRIVATE od::app od::ui Qt6::Test Qt6::W
 add_test(NAME ui.ChatFlow COMMAND od_chat_flow_tests)
 set_tests_properties(ui.ChatFlow PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+# M10 performance and load budgets (spec 12.1); label "perf" so a quick run can skip them.
+qt_add_executable(od_perf_tests perf/PerfTest.cpp)
+target_link_libraries(od_perf_tests PRIVATE od::app od::ui Qt6::Test Qt6::Widgets od::options)
+add_test(NAME perf.Budgets COMMAND od_perf_tests)
+set_tests_properties(perf.Budgets PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" LABELS perf TIMEOUT 600)
+
 qt_add_executable(od_agent_ui_tests ui/AgentViewsTest.cpp)
 target_link_libraries(od_agent_ui_tests PRIVATE od::ui Qt6::Test Qt6::Widgets od::options)
 add_test(NAME ui.AgentViews COMMAND od_agent_ui_tests)

@@ -321,3 +321,12 @@ flowchart LR
 - `ui/agents/AgentViews`: graf, zoznam, board, detail, `HandoffInspectDialog`, `RetryTaskDialog`; nezávisí od app.
 - `app/ShellAgents.cpp`: plnenie views z `AgentManager`, ovládanie pod menom `user`, výber agenta, stav maskota.
 - `ui/mascot`: animácie všetkých stavov, prechody 200 ms, `mascotStateFor` s prioritami stavov.
+
+## 18. Výkon a robustnosť (M10, ADR-0015)
+
+- `app/UiWatchdog`: ping GUI event loopu z pomocného vlákna, zablokovanie > 50 ms sa zaloguje so zásobníkom.
+  Vytvára ho `Shell`, keď `UiWatchdog::wanted()` (debug build alebo `OD_WATCHDOG=1`).
+- `infra/logging/Redactor`: pravidlá majú kľúčové slová; regex beží len keď text niektoré obsahuje.
+- `tests/perf/PerfTest.cpp` (`perf.Budgets`, label `perf`): rozpočty zo spec 12.1 × faktor pre CI a sanitizéry.
+- Fuzz ciele: `sse`, `ndjson`, `provider_stream`, `jsonrpc`, `skillmd`, `odproj_manifest`, `mcp_config`,
+  `markdown`; 60 s na PR, 10 min v nočnom behu.

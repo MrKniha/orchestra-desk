@@ -33,6 +33,7 @@ class IHandoffApprover;
 class IUserAsker;
 class ChatController;
 class ProviderService;
+class UiWatchdog;
 struct ProjectSession;
 
 // Composes the UI with the app-layer controllers (the only place ui and app meet).
@@ -114,7 +115,8 @@ class Shell final : public QObject {
   std::unique_ptr<IUserAsker> asker_;           // user.ask
   QTimer* agentViewsTimer_ = nullptr;           // coalesces agent/task changes into one refresh
   QString selectedAgent_;
-  ui::MascotInputs mascot_;  // what the sidebar and status bar mascot show (spec 15.2)
+  std::unique_ptr<UiWatchdog> watchdog_;  // GUI stalls > 50 ms (spec 12.2.1)
+  ui::MascotInputs mascot_;               // what the sidebar and status bar mascot show (spec 15.2)
 };
 
 }  // namespace od::app

@@ -60,3 +60,12 @@ TEST(Redactor, Idempotent) {
   const auto once = r.redact("Authorization: Bearer abcdefghijkl token=xyz");
   EXPECT_EQ(r.redact(once), once);
 }
+
+// The keyword prefilter (M10) is case-insensitive like the rules, and text without keywords is left alone.
+TEST(Redactor, PrefilterKeepsCaseInsensitiveMatches) {
+  const Redactor r;
+  EXPECT_EQ(r.redact("TOKEN=abcdef123"), "TOKEN=[REDACTED]");
+  EXPECT_EQ(r.redact("Authorization: Bearer abcdefghijkl"), "Authorization: Bearer [REDACTED]");
+  EXPECT_EQ(r.redact("x akiaIOSFODNN7EXAMPLE"), "x akiaIOSFODNN7EXAMPLE");  // AWS ids are upper case only
+  EXPECT_EQ(r.redact("fs.read file-12.txt"), "fs.read file-12.txt");
+}
