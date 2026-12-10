@@ -110,6 +110,16 @@ jobs:
         if: ${{ failure() && !matrix.fuzz }}
         run: ctest --preset ${{ matrix.preset }} --rerun-failed -V
 
+      - name: Diagnose MCP tests on Windows
+        if: ${{ failure() && runner.os == 'Windows' }}
+        shell: pwsh
+        working-directory: build/ci-windows/tests
+        run: |
+          $env:QT_FORCE_STDERR_LOGGING = "1"
+          & ..\od_mcp_tests.exe -v2 -o "$env:RUNNER_TEMP\mcp.txt,txt" 2>&1 | Out-Host
+          "exit code: 0x{0:X8}" -f $LASTEXITCODE
+          Get-Content "$env:RUNNER_TEMP\mcp.txt" -ErrorAction SilentlyContinue
+
       - name: Fuzz
         if: ${{ matrix.fuzz }}
         run: |
