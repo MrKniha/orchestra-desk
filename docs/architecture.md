@@ -180,3 +180,34 @@ sequenceDiagram
   `SettingsDialog`, stop, kill switch a stavy maskota.
 - Fuzzing: `ci-fuzz` preset (Clang, `-fsanitize=fuzzer-no-link,address,undefined`), ciele `od_fuzz_sse`,
   `od_fuzz_ndjson`, `od_fuzz_provider_stream`, korpus v `tests/fuzz/corpus/`.
+
+## 12. Nástroje, povolenia a sandbox (M4, ADR-0008, ADR-0009)
+
+```mermaid
+sequenceDiagram
+    participant CC as ChatController
+    participant TE as ToolExecutor
+    participant PE as PermissionEngine
+    participant PD as PermissionDialog
+    participant W as pool vlákno
+    CC->>TE: run(call, context, tainted)
+    TE->>W: tool.prepare (cieľ, náhľad)
+    W-->>TE: PreparedCall
+    TE->>PE: decide(policy, grants, request)
+    alt ask
+        TE->>PD: ask(prompt) cez open()
+        PD-->>TE: odpoveď
+    end
+    TE->>W: tool.execute (sandbox pri process.run)
+    W-->>TE: ToolResult
+    TE-->>CC: výsledok, udalosti, audit
+    CC->>CC: tool_result ako <tool_output> → ďalšie kolo modelu
+```
+
+- `core/permissions` (čistá logika), `core/audit` (hash reťaz), `core/tools` (ITool, registry, executor, cesty,
+  diff, obal dát a detektor injection), `infra/sandbox` (platformové sandboxy), `infra/tools` (built-in nástroje),
+  `infra/db/AuditRepository`.
+- `AppContext` vlastní registry, sandboxy a executor; politiku skladá zo `security.*`. `Shell` napája
+  `PermissionPrompter`, počítadlo žiadostí, kill switch (`AppContext::killSwitch`) a `ActivityModel`.
+- `ActivityModel` (app) načítava udalosti po stránkach cez `DbReadPool` a pridáva živé z `EventBus`;
+  `ActivityPanel` (ui) filtruje a zobrazuje detail.

@@ -4,6 +4,20 @@ Formát podľa [Keep a Changelog](https://keepachangelog.com/), verzie podľa [S
 
 ## [Unreleased]
 
+### M4 – Nástroje, povolenia, audit, sandbox
+- Built-in nástroje `fs.read`, `fs.list`, `fs.write`, `fs.delete`, `process.run`, `net.fetch` a `ToolExecutor`
+  (prepare → povolenie → vykonanie na vlastnom vláknovom poole → udalosti a audit).
+- `PermissionEngine` ako čistá funkcia: rozsahy, deny > ask > allow, udelenia, taint tracking, prienik politík.
+  Pravidlá v `security.rules`, workspace v `security.workspace`.
+- Dialóg povolení (`open()`, fronta s počítadlom, predvolene Zamietnuť, náhľad diffu, zoznamu súborov, príkazu a URL).
+- Audit log `audit_log` (migrácia v3): append-only, SHA-256 hash reťaz, overenie, export JSONL.
+- Sandbox: bubblewrap, sandbox-exec, AppContainer + Job Object; limity, kill celého stromu procesov.
+- Slučka tool use v chate, výsledky obalené ako dáta, bezpečnostná sekcia systémového promptu,
+  heuristický detektor prompt injection.
+- Kill switch zastaví nástroje a čakajúce žiadosti a zapíše sa do auditu.
+- Activity Timeline: stránkovanie, live, filtre, detail a farebný diff.
+- ADR-0008, ADR-0009, `docs/security.md`.
+
 ### M3 – Model provideri a streaming
 - `IModelProvider`, `StreamEvent`, `ProviderRegistry`; retry s exponenciálnym backoffom, jitterom a `Retry-After`,
   iba pred prvou doručenou udalosťou. Orezanie histórie na rozpočet kontextu.
