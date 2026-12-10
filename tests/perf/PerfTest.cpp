@@ -106,19 +106,22 @@ class PerfTest : public QObject {
   void watchdogReportsABlockedLoop() {
     std::mutex m;
     std::vector<od::app::UiWatchdog::Stall> stalls;
-    od::app::UiWatchdog dog([&](const od::app::UiWatchdog::Stall& s) {
-      const std::lock_guard lock(m);
-      stalls.push_back(s);
-    });
+    // A generous threshold: shared CI runners (macOS) preempt an idle loop for up to ~100 ms.
+    od::app::UiWatchdog dog(
+        [&](const od::app::UiWatchdog::Stall& s) {
+          const std::lock_guard lock(m);
+          stalls.push_back(s);
+        },
+        std::chrono::milliseconds(250));
     QTest::qWait(200);  // an idle loop answers in time
     {
       const std::lock_guard lock(m);
       QVERIFY2(stalls.empty(), std::to_string(stalls.empty() ? 0 : stalls.front().ms).c_str());
     }
-    QTimer::singleShot(0, [] { std::this_thread::sleep_for(std::chrono::milliseconds(150)); });
+    QTimer::singleShot(0, [] { std::this_thread::sleep_for(std::chrono::milliseconds(500)); });
     QVERIFY(waitFor([&] { return dog.stalls() >= 1; }, 3000));
     const std::lock_guard lock(m);
-    QVERIFY(stalls.front().ms >= 100);
+    QVERIFY(stalls.back().ms >= 250);
 #if defined(__linux__) || defined(__APPLE__)
     QVERIFY2(!stalls.front().stack.empty(), "no stack trace");
 #endif

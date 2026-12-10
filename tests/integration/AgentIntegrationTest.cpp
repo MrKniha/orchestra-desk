@@ -605,7 +605,8 @@ class AgentIntegrationTest : public QObject {
     std::vector<std::string> agents;
     for (int i = 0; i < 8; ++i) {
       const std::string name = "mock-load-" + std::to_string(i);
-      model(name, json::array({text("r1", 100), text("r2", 50), text("r3", 50)}), 1);
+      // The first reply is slow enough that all 8 tasks overlap even on a slow runner.
+      model(name, json::array({text("r1", 1500), text("r2", 50), text("r3", 50)}), 1);
     }
     makeManager(limits);
     for (int i = 0; i < 8; ++i) agents.push_back(spawn("Worker" + std::to_string(i), "mock-load-" + std::to_string(i)));

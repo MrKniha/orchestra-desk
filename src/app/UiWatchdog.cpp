@@ -3,6 +3,7 @@
 #include <cstdlib>
 
 #include <QMetaObject>
+#include <QtGlobal>
 
 #if defined(__linux__) || defined(__APPLE__)
 #include <csignal>
@@ -60,8 +61,7 @@ std::string captureStack(pthread_t thread) {
 #endif
 
 bool UiWatchdog::wanted() {
-  const char* env = std::getenv("OD_WATCHDOG");
-  if (env != nullptr) return std::string(env) == "1";
+  if (qEnvironmentVariableIsSet("OD_WATCHDOG")) return qgetenv("OD_WATCHDOG") == "1";
 #ifdef NDEBUG
   return false;
 #else
