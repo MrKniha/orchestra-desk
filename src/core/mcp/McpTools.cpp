@@ -3,6 +3,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstdio>
+#include <optional>
 
 namespace od::core::mcp {
 namespace {
@@ -191,9 +192,16 @@ tools::ToolResult McpToolAdapter::execute(const tools::ToolContext& context, con
   }
   std::unique_lock lock(w->mutex);
   bool cancelSent = false;
+  std::optional<std::chrono::steady_clock::time_point> cancelledAt;
   while (!w->done) {
     w->cv.wait_for(lock, std::chrono::milliseconds(50));
-    if (!w->done && !cancelSent && w->id != 0 && context.cancel != nullptr && context.cancel->load()) {
+    if (w->done || context.cancel == nullptr || !context.cancel->load()) {
+      continue;
+    }
+    if (!cancelledAt) {
+      cancelledAt = std::chrono::steady_clock::now();
+    }
+    if (!cancelSent && w->id != 0) {
       cancelSent = true;
       const auto id = w->id;
       lock.unlock();
@@ -208,6 +216,13 @@ tools::ToolResult McpToolAdapter::execute(const tools::ToolContext& context, con
         }
       });
       lock.lock();
+    }
+    // The GUI thread may be blocked (shutdown) or the server silent: do not hold the worker forever.
+    if (std::chrono::steady_clock::now() - *cancelledAt > std::chrono::seconds(2)) {
+      tools::ToolResult r;
+      r.text = "cancelled";
+      r.untrusted = true;
+      return r;
     }
   }
   if (w->error) {

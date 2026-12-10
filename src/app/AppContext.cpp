@@ -13,6 +13,7 @@
 #include "od/infra/keychain/KeychainSecretStore.hpp"
 #include "od/infra/logging/Log.hpp"
 #include "od/infra/logging/Redactor.hpp"
+#include "od/infra/mcp/McpTransports.hpp"
 #include "od/infra/providers/HttpModelProvider.hpp"
 #include "od/infra/tools/BuiltinTools.hpp"
 
@@ -119,7 +120,25 @@ AppContext::AppContext(AppOptions options)
             [entry = std::move(entry)](infra::db::Database& db) { infra::db::AuditRepository::append(db, entry); });
       },
       [redactor](std::string_view text) { return redactor->redact(text); });
+  McpManager::Deps mcp;
+  mcp.bus = eventBus_.get();
+  mcp.tools = tools_.get();
+  mcp.secrets = secrets_.get();
+  mcp.stateDir = dataDir_ / "mcp";
+  mcp.factoryFor = [sandbox = sandbox_.get(), http = httpClient_.get()](const core::mcp::McpServerConfig& c) {
+    return infra::mcp::transportFactory(c, *sandbox, *http);
+  };
+  mcp_ = std::make_unique<McpManager>(std::move(mcp));
   applySecurityConfig();
+}
+
+void AppContext::startMcp() {
+  if (options_.safeMode) {
+    logger_->info("safe mode: MCP servers are not started");
+    mcp_->configure(config_->effective()["mcp"], false);
+    return;
+  }
+  mcp_->configure(config_->effective()["mcp"], true);
 }
 
 void AppContext::killSwitch() {
@@ -167,9 +186,15 @@ void AppContext::applySecurityConfig() {
   policy.trustTaintedContext = sec.value("trustTaintedContext", false);
   allowUnsandboxed_ = sec.value("allowUnsandboxedExecution", false);
   toolExecutor_->setPolicy(std::move(policy));
+  if (mcp_) {
+    // Each MCP server's working directory and the roots it is told about (spec 8.1.4).
+    mcp_->setRoots({workspace.string()});
+    mcp_->setWorkspace(workspace.string());
+  }
 }
 
 AppContext::~AppContext() {
+  mcp_.reset();           // ends MCP calls, stops server processes
   toolExecutor_.reset();  // cancels running tools and waits for them
   providers_.reset();     // cancels streams
   httpClient_.reset();    // stops the network thread

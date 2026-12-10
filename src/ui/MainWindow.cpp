@@ -13,6 +13,7 @@
 
 #include "od/ui/Sidebar.hpp"
 #include "od/ui/activity/ActivityPanel.hpp"
+#include "od/ui/mcp/McpPanel.hpp"
 #include "od/ui/chat/ChatView.hpp"
 #include "od/ui/chat/Composer.hpp"
 #include "od/ui/mascot/Mascot.hpp"
@@ -66,7 +67,8 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   rightPanel_->addTab(activity_, tr("Activity"));
   rightPanel_->addTab(placeholder(tr("Artifacts arrive in M7."), rightPanel_), tr("Artifacts"));
   rightPanel_->addTab(placeholder(tr("Agent detail arrives in M9."), rightPanel_), tr("Agent detail"));
-  rightPanel_->addTab(placeholder(tr("MCP log arrives in M5."), rightPanel_), tr("MCP log"));
+  mcp_ = new McpPanel(rightPanel_);
+  rightPanel_->addTab(mcp_, tr("MCP"));
 
   splitter_->setStretchFactor(0, 0);
   splitter_->setStretchFactor(1, 1);
@@ -117,6 +119,12 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   pending_->setVisible(false);
   connect(pending_, &QPushButton::clicked, this, &MainWindow::pendingPermissionsClicked);
   statusBar()->addPermanentWidget(pending_);
+  mcpStatus_ = new QPushButton(this);
+  mcpStatus_->setObjectName(QStringLiteral("McpStatus"));
+  mcpStatus_->setFlat(true);
+  mcpStatus_->setVisible(false);
+  connect(mcpStatus_, &QPushButton::clicked, this, &MainWindow::showMcpPanel);
+  statusBar()->addPermanentWidget(mcpStatus_);
   statusBar()->addPermanentWidget(killSwitch_);
 
   setTabOrder(sidebar_->newChatButton(), sidebar_->searchField());
@@ -192,6 +200,19 @@ void MainWindow::showEmptyState(bool empty) {
 
 void MainWindow::toggleRightPanel() {
   rightPanel_->setVisible(!rightPanel_->isVisible());
+}
+
+void MainWindow::setMcpStatus(int connected, int total) {
+  mcpStatus_->setVisible(total > 0);
+  mcpStatus_->setText(QStringLiteral("MCP %1/%2").arg(connected).arg(total));
+  mcpStatus_->setAccessibleName(tr("%1 of %2 MCP servers connected").arg(connected).arg(total));
+}
+
+void MainWindow::showMcpPanel() {
+  if (!rightPanel_->isVisible()) {
+    toggleRightPanel();
+  }
+  rightPanel_->setCurrentWidget(mcp_);
 }
 
 }  // namespace od::ui

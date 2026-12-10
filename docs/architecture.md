@@ -211,3 +211,26 @@ sequenceDiagram
   `PermissionPrompter`, počítadlo žiadostí, kill switch (`AppContext::killSwitch`) a `ActivityModel`.
 - `ActivityModel` (app) načítava udalosti po stránkach cez `DbReadPool` a pridáva živé z `EventBus`;
   `ActivityPanel` (ui) filtruje a zobrazuje detail.
+
+## 13. MCP klient (M5, ADR-0010)
+
+```mermaid
+flowchart LR
+    CFG[mcp.servers] --> MM[McpManager]
+    MM --> C1[McpConnection]
+    C1 --> T1[StdioTransport<br/>sandbox]
+    C1 --> T2[HttpTransport<br/>Streamable HTTP]
+    C1 --> T3[SseTransport<br/>legacy]
+    MM -->|McpToolAdapter| REG[ToolRegistry]
+    REG --> TE[ToolExecutor]
+    C1 -->|McpTraffic| MM
+    MM -->|mcp_* udalosti| BUS[EventBus]
+    MM --> UI[McpPanel]
+```
+
+- `core/mcp`: `JsonRpc`, `McpConnection` (GUI vlákno), `McpToolAdapter` (vykonanie na pool vlákne čaká na
+  odpoveď, ktorú spojenie doručí cez `Inbox`). `infra/mcp`: transporty. `app/McpManager`: konfigurácia,
+  tajomstvá, schválené odtlačky (`<dáta>/mcp/approved.json`), log, udalosti. `ui/mcp/McpPanel`: záložka MCP.
+- Adaptéry zostávajú v registri po celý beh aplikácie; keď server nie je pripojený, `offered()` je false a model
+  nástroj nedostane.
+

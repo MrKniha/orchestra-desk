@@ -163,6 +163,9 @@ void McpManager::configure(const json& mcpConfig, bool connect) {
     if (!c) {
       continue;
     }
+    if (c->workspace.empty()) {
+      c->workspace = workspace_;
+    }
     auto s = std::make_unique<Server>();
     s->config = *c;
     auto& ref = *s;

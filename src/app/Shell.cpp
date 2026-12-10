@@ -1,8 +1,12 @@
 #include "Shell.hpp"
 
+#include <QFile>
 #include <QSettings>
 #include <QSplitter>
 #include <QThreadPool>
+#include <QTimer>
+
+#include "od/core/util/Inbox.hpp"
 
 #include "od/core/providers/Provider.hpp"
 #include "od/ui/MainWindow.hpp"
@@ -11,6 +15,7 @@
 #include "od/ui/activity/ActivityPanel.hpp"
 #include "od/ui/chat/ChatView.hpp"
 #include "od/ui/chat/Composer.hpp"
+#include "od/ui/mcp/McpPanel.hpp"
 #include "od/ui/mascot/Mascot.hpp"
 #include "od/ui/permissions/PermissionDialog.hpp"
 #include "od/ui/theme/Theme.hpp"
@@ -112,6 +117,7 @@ Shell::Shell(AppContext& context, QObject* parent)
   connect(&c, &ChatController::toolStarted, this, [this] { window_->setAssistantState(ui::MascotState::Working); });
   applyProvider();
   providers_->loadKeys();
+  wireMcp();
 
   // Splitter widths survive restarts (spec 5.1).
   QSettings settings;
@@ -124,6 +130,7 @@ Shell::Shell(AppContext& context, QObject* parent)
 
 Shell::~Shell() {
   chat_->stopGeneration();
+  disconnect(&context_.mcp(), nullptr, this, nullptr);
   context_.toolExecutor().setPrompter(nullptr);  // the prompter dies with the window
 }
 
@@ -158,6 +165,10 @@ void Shell::persistConfig(const char* pointer, const QString& value) {
   if (!context_.config().set(pointer, value.toStdString()).empty()) {
     return;
   }
+  saveConfig();
+}
+
+void Shell::saveConfig() {
   // Copy, then write on a pool thread: the GUI thread never does file I/O (spec 3.3.1).
   QThreadPool::globalInstance()->start([store = context_.config(), logger = context_.logger()] {
     try {
@@ -166,6 +177,135 @@ void Shell::persistConfig(const char* pointer, const QString& value) {
       logger->error("config save failed: {}", e.what());
     }
   });
+}
+
+void Shell::wireMcp() {
+  auto& mcp = context_.mcp();
+  auto* panel = window_->mcpPanel();
+  connect(&mcp, &McpManager::serversChanged, this, &Shell::refreshMcpServers);
+  // The log can grow fast: redraw at most five times a second.
+  auto* logTimer = new QTimer(this);
+  logTimer->setSingleShot(true);
+  logTimer->setInterval(200);
+  connect(logTimer, &QTimer::timeout, this, &Shell::refreshMcpLog);
+  connect(&mcp, &McpManager::logAppended, this, [logTimer, panel](const QString& server) {
+    if (server == panel->logServer() && !logTimer->isActive()) {
+      logTimer->start();
+    }
+  });
+  connect(panel, &ui::McpPanel::logServerChanged, this, &Shell::refreshMcpLog);
+  connect(panel, &ui::McpPanel::reconnectRequested, this,
+          [this](const QString& s) { context_.mcp().reconnect(s.toStdString()); });
+  connect(panel, &ui::McpPanel::disconnectRequested, this,
+          [this](const QString& s) { context_.mcp().disconnect(s.toStdString()); });
+  connect(panel, &ui::McpPanel::approveRequested, this,
+          [this](const QString& s) { context_.mcp().approveChanges(s.toStdString()); });
+  connect(panel, &ui::McpPanel::addRequested, this, [this](const ui::McpServerDraft& d) {
+    auto servers = context_.config().effective()["mcp"].value("servers", nlohmann::json::array());
+    nlohmann::json e = {{"name", d.name.toStdString()},
+                        {"transport", d.transport.toStdString()},
+                        {"trusted", d.trusted},
+                        {"enabled", true}};
+    if (d.transport == QLatin1String("stdio")) {
+      e["command"] = d.command.toStdString();
+      e["args"] = nlohmann::json::array();
+      for (const auto& a : d.args) {
+        e["args"].push_back(a.toStdString());
+      }
+    } else {
+      e["url"] = d.url.toStdString();
+    }
+    for (auto it = servers.begin(); it != servers.end();) {
+      it = it->value("name", std::string()) == d.name.toStdString() ? servers.erase(it) : it + 1;
+    }
+    servers.push_back(std::move(e));
+    setMcpServers(servers);
+  });
+  connect(panel, &ui::McpPanel::removeRequested, this, [this](const QString& name) {
+    auto servers = context_.config().effective()["mcp"].value("servers", nlohmann::json::array());
+    for (auto it = servers.begin(); it != servers.end();) {
+      it = it->value("name", std::string()) == name.toStdString() ? servers.erase(it) : it + 1;
+    }
+    setMcpServers(servers);
+  });
+  connect(panel, &ui::McpPanel::importRequested, this, [this](const QString& file) {
+    // Read on a pool thread, merge on the GUI thread.
+    auto inbox = core::util::Inbox::of(this);
+    QThreadPool::globalInstance()->start([file, inbox, self = this] {
+      QFile f(file);
+      const QByteArray bytes = f.open(QIODevice::ReadOnly) ? f.read(4 * 1024 * 1024) : QByteArray();
+      inbox.post([self, bytes] {
+        const auto doc = nlohmann::json::parse(bytes.toStdString(), nullptr, false);
+        std::vector<std::string> problems;
+        const auto imported = McpManager::importClaudeDesktop(doc, problems);
+        auto servers = self->context_.config().effective()["mcp"].value("servers", nlohmann::json::array());
+        int added = 0;
+        for (const auto& e : imported) {
+          const bool exists = std::any_of(servers.begin(), servers.end(),
+                                          [&](const nlohmann::json& s) { return s.value("name", std::string()) == e.value("name", std::string()); });
+          if (!exists) {
+            servers.push_back(e);
+            ++added;
+          }
+        }
+        self->setMcpServers(servers);
+        QString notice = tr("Imported %n MCP server(s), all untrusted.", nullptr, added);
+        if (doc.is_discarded()) {
+          notice = tr("Import failed: the file is not valid JSON.");
+        } else if (!problems.empty()) {
+          notice += QLatin1Char(' ') + QString::fromStdString(problems.front());
+        }
+        self->window_->showNotice(notice);
+      });
+    });
+  });
+  context_.startMcp();
+  refreshMcpServers();
+}
+
+void Shell::setMcpServers(const nlohmann::json& servers) {
+  const auto errors = context_.config().set("/mcp/servers", servers);
+  if (!errors.empty()) {
+    window_->showNotice(tr("MCP server not saved: %1").arg(QString::fromStdString(errors.front())));
+    return;
+  }
+  saveConfig();
+  // shortcut: reconnects every server after a change; fine for a handful, diff the list if users have many.
+  context_.startMcp();
+}
+
+void Shell::refreshMcpServers() {
+  QList<ui::McpServerRow> rows;
+  for (const auto& v : context_.mcp().servers()) {
+    ui::McpServerRow r;
+    r.name = QString::fromStdString(v.config.name);
+    r.transport = QString::fromStdString(v.config.transport);
+    r.state = QString::fromUtf8(core::mcp::toString(v.state).data(),
+                                static_cast<qsizetype>(core::mcp::toString(v.state).size()));
+    r.error = QString::fromStdString(v.error);
+    r.command = QString::fromStdString(v.command);
+    r.trusted = v.config.trusted;
+    r.enabled = v.config.enabled;
+    r.tools = v.tools;
+    r.resources = v.resources;
+    r.prompts = v.prompts;
+    for (const auto& t : v.changedTools) {
+      r.changedTools << QString::fromStdString(t);
+    }
+    rows << r;
+  }
+  window_->mcpPanel()->setServers(rows);
+  window_->setMcpStatus(context_.mcp().connectedCount(), context_.mcp().serverCount());
+}
+
+void Shell::refreshMcpLog() {
+  const auto server = window_->mcpPanel()->logServer();
+  QList<ui::McpLogRow> rows;
+  for (const auto& e : context_.mcp().log(server.toStdString())) {
+    rows << ui::McpLogRow{e.timeMs, e.outgoing, QString::fromStdString(e.kind), QString::fromStdString(e.method),
+                          QString::fromStdString(e.text), e.latencyMs};
+  }
+  window_->mcpPanel()->setLog(server, rows);
 }
 
 }  // namespace od::app

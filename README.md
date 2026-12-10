@@ -3,7 +3,7 @@
 Natívna desktopová aplikácia AI asistenta pre Windows, Linux a macOS v **C++20 a Qt 6 Widgets**.
 Projekty, orchestrátor a subagenti, Skills, MCP klient, prísny bezpečnostný model a maskot **Bystrík**.
 
-> Stav: **M4 – nástroje, povolenia, audit a sandbox**. Plán milníkov je v [`docs/architecture.md`](docs/architecture.md),
+> Stav: **M5 – MCP klient**. Plán milníkov je v [`docs/architecture.md`](docs/architecture.md),
 > priebeh v [`CHANGELOG.md`](CHANGELOG.md) a [`docs/milestones/`](docs/milestones/).
 
 ## Požiadavky
@@ -59,6 +59,13 @@ Enter neschváli. Kill switch (Ctrl+Shift+K) zastaví všetko. Podrobnosti v [`d
 
 Linux potrebuje `bubblewrap`; na Ubuntu 23.10+ aj povolené neprivilegované user namespaces
 (`sysctl kernel.apparmor_restrict_unprivileged_userns=0` alebo AppArmor profil pre `bwrap`).
+
+## MCP servery
+
+Pravý panel → záložka **MCP**: pridať server (lokálny program cez stdio alebo vzdialený cez HTTP), import
+konfigurácie Claude Desktop, stav, log JSON-RPC. Servery sú v `mcp.servers` v `config.json`; tajomstvá patria
+do keychainu a v konfigurácii sa na ne odkazuje `${secret:MENO}`. Nedôveryhodný server sa pýta pri každom volaní
+nástroja, zmena popisu nástroja vyžaduje nové schválenie. Podrobnosti v [ADR-0010](docs/adr/0010-mcp-client.md).
 
 ## Klávesové skratky
 

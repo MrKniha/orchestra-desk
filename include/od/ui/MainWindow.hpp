@@ -16,6 +16,7 @@ class QWidget;
 namespace od::ui {
 
 class ActivityPanel;
+class McpPanel;
 class ChatView;
 class Composer;
 class MascotWidget;
@@ -36,6 +37,10 @@ class MainWindow final : public QMainWindow {
   void setModelLabel(const QString& text);
   void setPendingPermissions(int count);  // status bar counter, hidden at 0
   [[nodiscard]] ActivityPanel* activityPanel() const noexcept { return activity_; }
+  [[nodiscard]] McpPanel* mcpPanel() const noexcept { return mcp_; }
+  void setMcpStatus(int connected, int total);  // status bar "MCP x/y", hidden without servers
+  [[nodiscard]] QPushButton* mcpStatusButton() const noexcept { return mcpStatus_; }
+  void showMcpPanel();
   [[nodiscard]] QPushButton* pendingPermissionsButton() const noexcept { return pending_; }
   void setAssistantState(MascotState state);                   // status bar and sidebar mascot
   void showNotice(const QString& text, int timeoutMs = 8000);  // status bar message
@@ -74,6 +79,8 @@ class MainWindow final : public QMainWindow {
   QLabel* modelLabel_ = nullptr;
   QPushButton* pending_ = nullptr;
   ActivityPanel* activity_ = nullptr;
+  McpPanel* mcp_ = nullptr;
+  QPushButton* mcpStatus_ = nullptr;
 };
 
 }  // namespace od::ui

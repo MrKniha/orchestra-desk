@@ -60,6 +60,7 @@ class McpManager final : public QObject {
   // Replaces the server list from `mcp` config (servers + defaults). Connects enabled servers unless `connect` is false.
   void configure(const nlohmann::json& mcpConfig, bool connect);
   void setRoots(std::vector<std::string> roots);
+  void setWorkspace(std::string folder) { workspace_ = std::move(folder); }  // for stdio servers started later
   void reconnect(const std::string& server);
   void disconnect(const std::string& server);
   void disconnectAll();
@@ -97,6 +98,7 @@ class McpManager final : public QObject {
   std::map<std::string, std::shared_ptr<core::mcp::McpToolState>> toolStates_;  // "server/tool"
   std::map<std::string, std::map<std::string, std::string>> approved_;          // server → tool → fingerprint
   std::vector<std::string> roots_;
+  std::string workspace_;
 };
 
 }  // namespace od::app
