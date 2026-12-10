@@ -163,7 +163,7 @@ class PerfTest : public QObject {
   void idleMemory() {
 #if !defined(__linux__)
     QSKIP("RSS is read from /proc");
-#endif
+#else
     if (underSanitizer()) {
       QSKIP("sanitizers inflate memory");
     }
@@ -175,6 +175,7 @@ class PerfTest : public QObject {
     const std::int64_t limit = qEnvironmentVariableIsEmpty("CI") ? 200 : 260;
     qInfo("idle memory: %lld MB (budget %lld)", static_cast<long long>(mb), static_cast<long long>(limit));
     QVERIFY(mb <= limit);
+#endif
   }
 
   // Acceptance 7: while an answer streams into the chat, the GUI loop runs a 4 ms probe less than 16 ms late in
