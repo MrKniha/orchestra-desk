@@ -113,7 +113,8 @@ jobs:
           ctest --preset ${{ matrix.preset }} --rerun-failed -V || true
           if [ "$RUNNER_OS" = "Windows" ]; then
             cd build/${{ matrix.preset }}/tests
-            ../od_tool_tests.exe -v1 -o ../tool_tests.txt,txt; code=$?
+            set +e
+            ../od_tool_tests.exe -o ../tool_tests.txt,txt; code=$?
             printf 'exit code: %d (0x%08x)\n' "$code" "$code"
             cat ../tool_tests.txt || true
           fi
