@@ -108,16 +108,7 @@ jobs:
 
       - name: Rerun failed tests verbosely
         if: ${{ failure() && !matrix.fuzz }}
-        shell: bash
-        run: |
-          ctest --preset ${{ matrix.preset }} --rerun-failed -V || true
-          if [ "$RUNNER_OS" = "Windows" ]; then
-            cd build/${{ matrix.preset }}/tests
-            set +e
-            ../od_tool_tests.exe -o ../tool_tests.txt,txt; code=$?
-            printf 'exit code: %d (0x%08x)\n' "$code" "$code"
-            cat ../tool_tests.txt || true
-          fi
+        run: ctest --preset ${{ matrix.preset }} --rerun-failed -V
 
       - name: Fuzz
         if: ${{ matrix.fuzz }}

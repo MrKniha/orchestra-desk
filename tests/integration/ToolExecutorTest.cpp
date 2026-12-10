@@ -103,7 +103,7 @@ class ToolExecutorTest : public QObject {
   void init() {
     fs::remove_all(base_);
     fs::create_directories(ws_);
-    std::ofstream(ws_ / "a.txt") << "one\ntwo\n";
+    std::ofstream(ws_ / "a.txt", std::ios::binary) << "one\ntwo\n";  // no CRLF on Windows
     bus_ =
         std::make_unique<od::core::events::EventBus>(clock_, ids_, [](std::string_view t) { return std::string(t); });
     connect(bus_.get(), &od::core::events::EventBus::published, this,
