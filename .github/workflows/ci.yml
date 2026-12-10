@@ -106,6 +106,15 @@ jobs:
         if: ${{ !matrix.fuzz }}
         run: ctest --preset ${{ matrix.preset }}
 
+      - name: Rerun failed tests verbosely
+        if: ${{ failure() && !matrix.fuzz }}
+        shell: bash
+        run: |
+          ctest --preset ${{ matrix.preset }} --rerun-failed -V || true
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            ./build/${{ matrix.preset }}/tests/od_tool_tests.exe -v1; echo "exit code: $?"
+          fi
+
       - name: Fuzz
         if: ${{ matrix.fuzz }}
         run: |
