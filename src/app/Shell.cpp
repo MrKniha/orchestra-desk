@@ -1,6 +1,8 @@
 #include "Shell.hpp"
 
+#include <QApplication>
 #include <QFile>
+#include <QPointer>
 #include <QSettings>
 #include <QSplitter>
 #include <QThreadPool>
@@ -9,6 +11,7 @@
 #include "od/core/providers/Provider.hpp"
 #include "od/core/util/Inbox.hpp"
 #include "od/infra/skills/SkillTools.hpp"
+#include "od/ui/AboutDialog.hpp"
 #include "od/ui/MainWindow.hpp"
 #include "od/ui/SettingsDialog.hpp"
 #include "od/ui/Sidebar.hpp"
@@ -27,6 +30,7 @@
 #include "ChatController.hpp"
 #include "ProviderService.hpp"
 #include "UiWatchdog.hpp"
+#include "UpdateManager.hpp"
 
 namespace od::app {
 
@@ -149,6 +153,11 @@ Shell::Shell(AppContext& context, QObject* parent)
     });
   }
 
+  makeUpdater();
+  if (context_.options().safeMode) {
+    window_->setWindowTitle(window_->windowTitle() + tr(" – safe mode"));
+  }
+
   // Splitter widths survive restarts (spec 5.1).
   QSettings settings;
   w.splitter()->restoreState(settings.value(QStringLiteral("ui/splitter")).toByteArray());
@@ -159,6 +168,7 @@ Shell::Shell(AppContext& context, QObject* parent)
 }
 
 Shell::~Shell() {
+  updates_.reset();  // before the window its dialogs belong to
   watchdog_.reset();
   chat_->stopGeneration();
   detachAgents();  // the managers outlive the window their dialogs belong to
@@ -172,6 +182,94 @@ Shell::~Shell() {
 
 void Shell::show() {
   window_->show();
+  if (context_.options().safeMode) {
+    window_->showNotice(tr("Safe mode: MCP servers and skills are off."), 15000);
+  }
+  if (!context_.options().interactive) {
+    return;
+  }
+  if (!context_.config().get<bool>("/general/onboarded")) {
+    openOnboarding();
+  } else if (context_.config().get<bool>("/updates/autoCheck") && updates_->configured()) {
+    // Deferred so the first paint is not delayed (spec 12.6).
+    QTimer::singleShot(5000, this, [this] { updates_->check(); });
+  }
+}
+
+void Shell::makeUpdater() {
+  updates_ = std::make_unique<UpdateManager>(
+      context_.http(),
+      UpdateManager::fromConfig(context_.config(), QString::fromStdString((context_.dataDir() / "updates").string())));
+  connect(updates_.get(), &UpdateManager::checkFinished, this, [this](bool offered, const QString& message) {
+    if (offered) {
+      showUpdate();
+    } else if (manualCheck_) {
+      window_->showNotice(message);
+    }
+    manualCheck_ = false;
+  });
+}
+
+void Shell::checkForUpdates() {
+  manualCheck_ = true;
+  updates_->check();
+}
+
+bool Shell::agentsRunning() {
+  for (auto* m : context_.agentManagers()) {
+    if (m->activeAgents() > 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
+void Shell::showUpdate() {
+  const auto& offer = updates_->offer();
+  if (!offer) {
+    return;
+  }
+  auto* dialog =
+      new ui::UpdateDialog(QString::fromStdString(offer->version.toString()), QString::fromStdString(offer->notes),
+                           offer->required, offer->notifyOnly, window_.get());
+  dialog->setAttribute(Qt::WA_DeleteOnClose);
+  auto* updates = updates_.get();
+  connect(dialog, &ui::UpdateDialog::downloadRequested, updates, &UpdateManager::download);
+  connect(updates, &UpdateManager::downloadProgress, dialog, &ui::UpdateDialog::setProgress);
+  connect(updates, &UpdateManager::downloadFinished, dialog, &ui::UpdateDialog::setDownloaded);
+  connect(dialog, &ui::UpdateDialog::installRequested, this, [this, dialog] {
+    const auto r = updates_->install(agentsRunning());
+    dialog->setStatus(r.message);
+    if (r.quitNow) {
+      QApplication::quit();
+    }
+  });
+  dialog->open();
+}
+
+void Shell::openOnboarding() {
+  ui::GeneralForm general;
+  general.language = QString::fromStdString(context_.config().get<std::string>("/general/language"));
+  general.theme = ui::ThemeManager::toString(theme_->mode());
+  auto* dialog = new ui::OnboardingDialog(providers_->forms(), general, window_.get());
+  dialog->setAttribute(Qt::WA_DeleteOnClose);
+  connect(dialog, &QDialog::accepted, this, [this, dialog] {
+    const auto r = dialog->result();
+    (void)context_.config().set("/general/language", r.language.toStdString());
+    theme_->setMode(ui::ThemeManager::modeFromString(r.theme));
+    (void)context_.config().set("/appearance/theme", r.theme.toStdString());
+    std::map<QString, QString> keys;
+    if (!r.apiKey.isEmpty()) {
+      keys[r.providerId] = r.apiKey;
+    }
+    providers_->apply(r.providerId, providers_->forms(), keys, QString::fromStdString(providers_->systemPrompt()));
+  });
+  connect(dialog, &QDialog::finished, this, [this] {
+    // Skipped or finished: either way it does not come back.
+    (void)context_.config().set("/general/onboarded", true);
+    saveConfig();
+  });
+  dialog->open();
 }
 
 void Shell::applyProvider() {
@@ -193,8 +291,30 @@ void Shell::openSettings() {
               dialog->setModels(id, models, e);
             });
           });
+  ui::GeneralForm general;
+  general.language = QString::fromStdString(context_.config().get<std::string>("/general/language"));
+  general.theme = ui::ThemeManager::toString(theme_->mode());
+  general.updateChannel = QString::fromStdString(context_.config().get<std::string>("/updates/channel"));
+  general.autoCheckUpdates = context_.config().get<bool>("/updates/autoCheck");
+  general.updatesConfigured = updates_->configured();
+  dialog->setGeneral(general);
+  connect(dialog, &ui::SettingsDialog::checkForUpdatesRequested, this, [this] { updates_->check(); });
+  connect(updates_.get(), &UpdateManager::checkFinished, dialog,
+          [dialog](bool, const QString& message) { dialog->setUpdateStatus(message); });
   connect(dialog, &QDialog::accepted, this, [this, dialog] {
     providers_->apply(dialog->activeProvider(), dialog->providers(), dialog->keyChanges(), dialog->systemPrompt());
+    const auto g = dialog->general();
+    theme_->setMode(ui::ThemeManager::modeFromString(g.theme));
+    auto& config = context_.config();
+    const bool updatesChanged = g.updateChannel.toStdString() != config.get<std::string>("/updates/channel");
+    (void)config.set("/general/language", g.language.toStdString());
+    (void)config.set("/appearance/theme", g.theme.toStdString());
+    (void)config.set("/updates/channel", g.updateChannel.toStdString());
+    (void)config.set("/updates/autoCheck", g.autoCheckUpdates);
+    saveConfig();
+    if (updatesChanged) {
+      makeUpdater();
+    }
   });
   dialog->open();
 }

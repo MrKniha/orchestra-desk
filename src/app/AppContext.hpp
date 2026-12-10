@@ -33,7 +33,8 @@ struct AppOptions {
   std::filesystem::path configDir;  // empty = QStandardPaths::AppConfigLocation
   std::string logLevel;             // empty = from config (CLI --log-level wins over config)
   std::string profile = "default";
-  bool safeMode = false;  // --safe-mode: start without MCP servers and skills
+  bool safeMode = false;     // --safe-mode: start without MCP servers and skills
+  bool interactive = false;  // the real app (main): first-run onboarding and the automatic update check
   bool consoleLog = true;
   bool useOsKeychain = true;  // false = in-memory secrets (tests)
   core::config::EnvMap env = core::config::ConfigStore::processEnvironment();
@@ -68,6 +69,7 @@ class AppContext {
   [[nodiscard]] core::util::UuidV7Generator& ids() noexcept { return *ids_; }
   [[nodiscard]] const core::util::IClock& clock() const noexcept { return clock_; }
   [[nodiscard]] core::providers::ProviderRegistry& providers() noexcept { return *providers_; }
+  [[nodiscard]] infra::net::IHttpClient& http() noexcept { return *httpClient_; }
   // Tools (M4): built-ins, the executor with its policy from the config, and the folder they work in.
   [[nodiscard]] core::tools::ToolRegistry& tools() noexcept { return *tools_; }
   [[nodiscard]] core::tools::ToolExecutor& toolExecutor() noexcept { return *toolExecutor_; }

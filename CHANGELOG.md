@@ -4,6 +4,16 @@ Formát podľa [Keep a Changelog](https://keepachangelog.com/), verzie podľa [S
 
 ## [Unreleased]
 
+### M11 – Balenie, podpisovanie, aktualizácie
+- CPack: MSI (WiX), DMG, `.deb` s pribaleným Qt, AppImage (linuxdeploy); `.desktop`, ikony v hicolor, AppStream.
+- Podpisovanie Authenticode a codesign s hardened runtime pred zabalením, notarizácia DMG; bez secrets sa preskočí.
+- Updater: podpísaný manifest (Ed25519, OpenSSL 3), kanály stable/beta, ochrana proti downgrade, SHA-256 balíka,
+  inštalácia po potvrdení a nikdy počas behu agentov; nástroj `od-update-sign`, CI job `release`.
+- Onboarding pri prvom spustení, záložky Všeobecné, Aktualizácie a O aplikácii v nastaveniach.
+- Slovenský a anglický preklad UI (Qt Linguist), test `i18n.Complete`.
+- Núdzový režim viditeľný v titulku okna; ikona aplikácie z maskota (`od-render-icons`).
+- Fuzz cieľ `od_fuzz_update_manifest`. ADR-0016, ADR-0017.
+
 ### M10 – Výkon a robustnosť
 - Watchdog GUI vlákna (`UiWatchdog`): zablokovanie > 50 ms so zásobníkom v logu; debug buildy, `OD_WATCHDOG=1`.
 - Výkonnostné testy `perf.Budgets` (štart, projekt so 100k eventmi, scroll, fulltext v 10k konverzáciách,

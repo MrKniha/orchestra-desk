@@ -1,10 +1,12 @@
 #include <QApplication>
 #include <QCommandLineParser>
+#include <QIcon>
 
 #include "od/core/BuildInfo.hpp"
 
 #include "AppContext.hpp"
 #include "Shell.hpp"
+#include "Translations.hpp"
 
 int main(int argc, char* argv[]) {
   QApplication app(argc, argv);
@@ -13,6 +15,7 @@ int main(int argc, char* argv[]) {
       QString::fromUtf8(od::core::build::kAppId.data(), static_cast<qsizetype>(od::core::build::kAppId.size())));
   QApplication::setApplicationDisplayName(
       QString::fromUtf8(od::core::build::kAppName.data(), static_cast<qsizetype>(od::core::build::kAppName.size())));
+  QApplication::setWindowIcon(QIcon(QStringLiteral(":/icons/orchestra-desk-256.png")));
   QApplication::setApplicationVersion(
       QString::fromUtf8(od::core::build::kVersion.data(), static_cast<qsizetype>(od::core::build::kVersion.size())));
 
@@ -34,7 +37,9 @@ int main(int argc, char* argv[]) {
     options.logLevel = parser.value(logLevel).toStdString();
   }
   options.profile = parser.value(profile).toStdString();
+  options.interactive = true;
   od::app::AppContext context(std::move(options));
+  od::app::installTranslations(app, QString::fromStdString(context.config().get<std::string>("/general/language")));
 
   od::app::Shell shell(context);
   shell.show();

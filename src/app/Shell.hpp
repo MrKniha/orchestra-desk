@@ -34,6 +34,7 @@ class IUserAsker;
 class ChatController;
 class ProviderService;
 class UiWatchdog;
+class UpdateManager;
 struct ProjectSession;
 
 // Composes the UI with the app-layer controllers (the only place ui and app meet).
@@ -48,6 +49,10 @@ class Shell final : public QObject {
   [[nodiscard]] ChatController& chat() noexcept { return *chat_; }
   [[nodiscard]] ui::ThemeManager& theme() noexcept { return *theme_; }
   [[nodiscard]] ProviderService& providers() noexcept { return *providers_; }
+  [[nodiscard]] UpdateManager& updates() noexcept { return *updates_; }
+  void openOnboarding();
+  void checkForUpdates();  // shows the update dialog when something newer exists
+  [[nodiscard]] bool agentsRunning();
   void openSettings();
   void openSkills();
   // Projects (M7).
@@ -99,6 +104,8 @@ class Shell final : public QObject {
   void refreshMcpLog();
   void setMcpServers(const nlohmann::json& servers);
   void applyProvider();
+  void makeUpdater();
+  void showUpdate();
 
   AppContext& context_;
   std::unique_ptr<ui::ThemeManager> theme_;
@@ -116,7 +123,9 @@ class Shell final : public QObject {
   QTimer* agentViewsTimer_ = nullptr;           // coalesces agent/task changes into one refresh
   QString selectedAgent_;
   std::unique_ptr<UiWatchdog> watchdog_;  // GUI stalls > 50 ms (spec 12.2.1)
-  ui::MascotInputs mascot_;               // what the sidebar and status bar mascot show (spec 15.2)
+  std::unique_ptr<UpdateManager> updates_;
+  bool manualCheck_ = false;  // report "up to date" only when the user asked
+  ui::MascotInputs mascot_;   // what the sidebar and status bar mascot show (spec 15.2)
 };
 
 }  // namespace od::app

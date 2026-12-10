@@ -1,0 +1,2 @@
+// Windows executable icon (spec 14.2).
+IDI_ICON1 ICON "../icons/orchestra-desk.ico"

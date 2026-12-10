@@ -7,6 +7,7 @@
 #include <QString>
 #include <QStringList>
 
+class QCheckBox;
 class QComboBox;
 class QLabel;
 class QLineEdit;
@@ -26,6 +27,15 @@ struct ProviderForm {
   bool hasKey = false;
 };
 
+// General, update and appearance choices (spec 5.11). Values are the config strings ("sk", "dark", "beta").
+struct GeneralForm {
+  QString language = QStringLiteral("sk");
+  QString theme = QStringLiteral("system");
+  QString updateChannel = QStringLiteral("stable");
+  bool autoCheckUpdates = true;
+  bool updatesConfigured = false;  // false: this build has no update key, the check button stays off
+};
+
 // Settings (spec 5.11), M3 scope: model providers and the system prompt. Edits apply only on OK.
 class SettingsDialog final : public QDialog {
   Q_OBJECT
@@ -39,15 +49,19 @@ class SettingsDialog final : public QDialog {
   // Keys typed in this session (provider id -> key); an empty value means "forget the stored key".
   [[nodiscard]] const std::map<QString, QString>& keyChanges() const noexcept { return keyChanges_; }
   [[nodiscard]] QString systemPrompt() const;
+  void setGeneral(const GeneralForm& form);
+  [[nodiscard]] GeneralForm general() const;
 
   [[nodiscard]] static bool isSafeEndpoint(const QString& url);  // https, or http to this computer
 
  signals:
   // "Load models" pressed: the receiver lists models with these (unsaved) values and calls setModels().
   void modelsRequested(const QString& providerId, const QString& baseUrl, const QString& typedKey);
+  void checkForUpdatesRequested();
 
  public slots:
   void setModels(const QString& providerId, const QStringList& models, const QString& error);
+  void setUpdateStatus(const QString& text);
 
  private:
   struct Page {
@@ -67,6 +81,13 @@ class SettingsDialog final : public QDialog {
   QStackedWidget* stack_;
   QPlainTextEdit* systemPrompt_;
   QPushButton* ok_ = nullptr;
+  QComboBox* language_ = nullptr;
+  QComboBox* theme_ = nullptr;
+  QComboBox* channel_ = nullptr;
+  QCheckBox* autoCheck_ = nullptr;
+  QPushButton* checkNow_ = nullptr;
+  QLabel* updateStatus_ = nullptr;
+  bool updatesConfigured_ = false;
   std::map<QString, QString> keyChanges_;
 };
 

@@ -23,7 +23,8 @@
       "additionalProperties": false,
       "properties": {
         "language": { "enum": ["sk", "en"] },
-        "startMinimized": { "type": "boolean" }
+        "startMinimized": { "type": "boolean" },
+        "onboarded": { "type": "boolean", "description": "First-run onboarding finished" }
       }
     },
     "appearance": {
@@ -150,7 +151,8 @@
       "additionalProperties": false,
       "properties": {
         "channel": { "enum": ["stable", "beta"] },
-        "autoCheck": { "type": "boolean" }
+        "autoCheck": { "type": "boolean" },
+        "url": { "type": "string", "description": "Empty = the URL built into this release; {channel} is replaced" }
       }
     },
     "telemetry": {

@@ -10,6 +10,7 @@
     "nlohmann-json",
     "json-schema-validator",
     "md4c",
+    "openssl",
     "yaml-cpp",
     {
       "name": "libzip",

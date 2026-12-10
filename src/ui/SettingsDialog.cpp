@@ -1,5 +1,6 @@
 #include "od/ui/SettingsDialog.hpp"
 
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QFormLayout>
@@ -12,6 +13,8 @@
 #include <QTabWidget>
 #include <QUrl>
 #include <QVBoxLayout>
+
+#include "od/ui/AboutDialog.hpp"
 
 namespace od::ui {
 
@@ -132,6 +135,51 @@ SettingsDialog::SettingsDialog(std::vector<ProviderForm> providers, const QStrin
   cv->addWidget(systemPrompt_, 1);
   tabs->addTab(chatTab, tr("Chat"));
 
+  // General tab: language and theme.
+  auto* generalTab = new QWidget(tabs);
+  auto* gf = new QFormLayout(generalTab);
+  language_ = new QComboBox(generalTab);
+  language_->addItem(QStringLiteral("Slovenčina"), QStringLiteral("sk"));
+  language_->addItem(QStringLiteral("English"), QStringLiteral("en"));
+  language_->setAccessibleName(tr("Language"));
+  gf->addRow(tr("Language:"), language_);
+  auto* langNote = new QLabel(tr("A new language is used after a restart."), generalTab);
+  langNote->setWordWrap(true);
+  gf->addRow(langNote);
+  theme_ = new QComboBox(generalTab);
+  theme_->addItem(tr("Follow the system"), QStringLiteral("system"));
+  theme_->addItem(tr("Light"), QStringLiteral("light"));
+  theme_->addItem(tr("Dark"), QStringLiteral("dark"));
+  theme_->setAccessibleName(tr("Theme"));
+  gf->addRow(tr("Theme:"), theme_);
+  tabs->insertTab(0, generalTab, tr("General"));
+
+  // Updates tab (spec 14.5).
+  auto* updatesTab = new QWidget(tabs);
+  auto* uf = new QFormLayout(updatesTab);
+  channel_ = new QComboBox(updatesTab);
+  channel_->addItem(tr("Stable"), QStringLiteral("stable"));
+  channel_->addItem(tr("Beta"), QStringLiteral("beta"));
+  channel_->setAccessibleName(tr("Update channel"));
+  uf->addRow(tr("Channel:"), channel_);
+  autoCheck_ = new QCheckBox(tr("Check for updates automatically"), updatesTab);
+  uf->addRow(autoCheck_);
+  checkNow_ = new QPushButton(tr("Check now"), updatesTab);
+  uf->addRow(checkNow_);
+  updateStatus_ = new QLabel(updatesTab);
+  updateStatus_->setWordWrap(true);
+  updateStatus_->setObjectName(QStringLiteral("UpdateStatus"));
+  updateStatus_->setAccessibleName(tr("Update status"));
+  uf->addRow(updateStatus_);
+  connect(checkNow_, &QPushButton::clicked, this, [this] {
+    updateStatus_->setText(tr("Checking…"));
+    emit checkForUpdatesRequested();
+  });
+  tabs->addTab(updatesTab, tr("Updates"));
+  tabs->addTab(new AboutWidget(tabs), tr("About"));
+  tabs->setCurrentIndex(0);
+  setGeneral(GeneralForm{});
+
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
   ok_ = buttons->button(QDialogButtonBox::Ok);
   connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
@@ -191,6 +239,35 @@ std::vector<ProviderForm> SettingsDialog::providers() const {
 
 QString SettingsDialog::systemPrompt() const {
   return systemPrompt_->toPlainText();
+}
+
+void SettingsDialog::setGeneral(const GeneralForm& form) {
+  auto select = [](QComboBox* box, const QString& value) {
+    const int i = box->findData(value);
+    box->setCurrentIndex(i < 0 ? 0 : i);
+  };
+  select(language_, form.language);
+  select(theme_, form.theme);
+  select(channel_, form.updateChannel);
+  autoCheck_->setChecked(form.autoCheckUpdates);
+  updatesConfigured_ = form.updatesConfigured;
+  checkNow_->setEnabled(form.updatesConfigured);
+  updateStatus_->setText(form.updatesConfigured ? QString()
+                                                : tr("This build has no update key, so it does not update itself."));
+}
+
+GeneralForm SettingsDialog::general() const {
+  GeneralForm f;
+  f.language = language_->currentData().toString();
+  f.theme = theme_->currentData().toString();
+  f.updateChannel = channel_->currentData().toString();
+  f.autoCheckUpdates = autoCheck_->isChecked();
+  f.updatesConfigured = updatesConfigured_;
+  return f;
+}
+
+void SettingsDialog::setUpdateStatus(const QString& text) {
+  updateStatus_->setText(text);
 }
 
 void SettingsDialog::setModels(const QString& providerId, const QStringList& models, const QString& error) {

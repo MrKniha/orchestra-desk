@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Orchestra Desk
+GenericName=AI assistant
+GenericName[sk]=AI asistent
+Comment=Desktop assistant for chats, projects and teams of AI agents
+Comment[sk]=Desktopový asistent pre chaty, projekty a tímy AI agentov
+Exec=@OD_DESKTOP_EXEC@ %U
+Icon=orchestra-desk
+Terminal=false
+Categories=Office;Development;Utility;
+Keywords=AI;assistant;chat;agents;MCP;
+StartupWMClass=orchestra-desk

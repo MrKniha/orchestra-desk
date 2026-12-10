@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>app.orchestradesk</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>LicenseRef-proprietary</project_license>
+  <name>Orchestra Desk</name>
+  <summary>Desktop assistant for chats, projects and teams of AI agents</summary>
+  <summary xml:lang="sk">Desktopový asistent pre chaty, projekty a tímy AI agentov</summary>
+  <description>
+    <p>Orchestra Desk is a native C++/Qt assistant. It talks to Anthropic, OpenAI-compatible and Ollama models,
+      runs tools in a sandbox only with your permission, connects MCP servers and skills, and coordinates
+      several AI agents in a project. Everything it does is shown in the Activity Timeline.</p>
+    <p xml:lang="sk">Orchestra Desk je natívny C++/Qt asistent. Pracuje s modelmi Anthropic, OpenAI-kompatibilnými
+      a Ollama, spúšťa nástroje v sandboxe iba s tvojím povolením, pripája MCP servery a skills a koordinuje
+      viacerých AI agentov v projekte. Všetko, čo robí, uvidíš v Activity Timeline.</p>
+  </description>
+  <launchable type="desktop-id">orchestra-desk.desktop</launchable>
+  <provides>
+    <binary>orchestra-desk</binary>
+  </provides>
+  <categories>
+    <category>Office</category>
+    <category>Development</category>
+  </categories>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.1.0" date="2026-12-10"/>
+  </releases>
+</component>

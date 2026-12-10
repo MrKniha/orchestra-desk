@@ -12,7 +12,9 @@ Aktualizuje sa s každou pridanou závislosťou.
 | json-schema-validator (pboettch) | validácia configu | MIT | statické |
 | QtKeychain | OS keychain | BSD-3-Clause | statické |
 | md4c | parsovanie Markdownu (CommonMark + GFM) | MIT | statické |
+| yaml-cpp | YAML front matter v SKILL.md | MIT | statické |
+| libzip (+ zlib) | ZIP import skills a `.odproj` | BSD-3-Clause (zlib: Zlib) | statické/dynamické podľa platformy |
+| OpenSSL 3 (libcrypto) | Ed25519 podpisy update manifestov (ADR-0016) | Apache-2.0 | statické/dynamické podľa platformy |
 | GoogleTest / GoogleMock | iba testy | BSD-3-Clause | statické (nedistribuuje sa) |
 
-Plánované v ďalších milníkoch: yaml-cpp (MIT),
-OpenSSL 3 (Apache-2.0), libzip (BSD-3-Clause), libgit2 (GPL-2.0 s linking exception).
+Nástroje iba pre CI (nedistribuujú sa s aplikáciou): WiX Toolset, linuxdeploy a linuxdeploy-plugin-qt.
