@@ -14,6 +14,7 @@
 
 #include "od/ui/Sidebar.hpp"
 #include "od/ui/activity/ActivityPanel.hpp"
+#include "od/ui/agents/AgentViews.hpp"
 #include "od/ui/chat/ChatView.hpp"
 #include "od/ui/chat/Composer.hpp"
 #include "od/ui/mascot/Mascot.hpp"
@@ -77,10 +78,10 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   projectStack_->addWidget(chatPage);
   overview_ = new ProjectOverviewPage(projectStack_);
   projectStack_->addWidget(overview_);
-  projectStack_->addWidget(
-      placeholder(tr("Agents and their graph arrive with multi-agent orchestration (M8/M9)."), projectStack_));
-  projectStack_->addWidget(
-      placeholder(tr("The task board arrives with multi-agent orchestration (M8/M9)."), projectStack_));
+  agents_ = new AgentsPage(projectStack_);
+  projectStack_->addWidget(agents_);
+  tasks_ = new TaskBoardView(projectStack_);
+  projectStack_->addWidget(tasks_);
   artifacts_ = new ArtifactsPage(projectStack_);
   projectStack_->addWidget(artifacts_);
   projectSettings_ = new ProjectSettingsPage(projectStack_);
@@ -107,7 +108,8 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   rightPanel_->addTab(
       placeholder(tr("Open a project to see its versioned artifacts in its Artifacts tab."), rightPanel_),
       tr("Artifacts"));
-  rightPanel_->addTab(placeholder(tr("Agent detail arrives in M9."), rightPanel_), tr("Agent detail"));
+  agentDetail_ = new AgentDetailPanel(rightPanel_);
+  rightPanel_->addTab(agentDetail_, tr("Agent detail"));
   mcp_ = new McpPanel(rightPanel_);
   rightPanel_->addTab(mcp_, tr("MCP"));
 
@@ -167,6 +169,10 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   pending_->setFlat(true);
   pending_->setVisible(false);
   connect(pending_, &QPushButton::clicked, this, &MainWindow::pendingPermissionsClicked);
+  agentStatus_ = new QLabel(this);
+  agentStatus_->setObjectName(QStringLiteral("AgentStatus"));
+  agentStatus_->setVisible(false);
+  statusBar()->addPermanentWidget(agentStatus_);
   statusBar()->addPermanentWidget(pending_);
   mcpStatus_ = new QPushButton(this);
   mcpStatus_->setObjectName(QStringLiteral("McpStatus"));
@@ -217,6 +223,7 @@ void MainWindow::setChatModel(QAbstractItemModel* model) {
 
 void MainWindow::setTokens(const DesignTokens& tokens) {
   chatView_->setTokens(tokens);
+  agents_->graph()->setTokens(tokens);
   for (auto* m : {sidebar_->mascot(), bigMascot_, statusMascot_}) {
     m->setTokens(tokens);
   }
@@ -226,6 +233,17 @@ void MainWindow::setPendingPermissions(int count) {
   pending_->setText(tr("%n waiting for approval", nullptr, count));
   pending_->setAccessibleName(pending_->text());
   pending_->setVisible(count > 0);
+}
+
+void MainWindow::setAgentStatus(int active, int limit, int runningTasks) {
+  agentStatus_->setText(tr("Agents %1/%2 · tasks %3").arg(active).arg(limit).arg(runningTasks));
+  agentStatus_->setAccessibleName(agentStatus_->text());
+  agentStatus_->setVisible(limit > 0);
+}
+
+void MainWindow::showAgentDetail() {
+  rightPanel_->show();
+  rightPanel_->setCurrentWidget(agentDetail_);
 }
 
 void MainWindow::setModelLabel(const QString& text) {

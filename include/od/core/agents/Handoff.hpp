@@ -65,6 +65,10 @@ enum class PreviewPolicy : std::uint8_t { Always, WhenPermissionsExpand, Never }
 // or skills.
 [[nodiscard]] bool needsPreview(PreviewPolicy policy, const HandoffPrompt& prompt);
 
+// The rendered shape of a handoff with placeholders for every field: the inspector diffs a prompt against it
+// (spec 5.9.6), so what an agent filled in stands out from the fixed text.
+[[nodiscard]] std::string handoffTemplate();
+
 [[nodiscard]] std::string sha256Hex(std::string_view text);
 
 }  // namespace od::core::agents

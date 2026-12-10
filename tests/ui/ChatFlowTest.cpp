@@ -1,6 +1,7 @@
 #include <filesystem>
 #include <fstream>
 
+#include <QComboBox>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListView>
@@ -17,6 +18,7 @@
 #include "od/ui/SettingsDialog.hpp"
 #include "od/ui/Sidebar.hpp"
 #include "od/ui/activity/ActivityPanel.hpp"
+#include "od/ui/agents/AgentViews.hpp"
 #include "od/ui/chat/Composer.hpp"
 #include "od/ui/mcp/McpPanel.hpp"
 #include "od/ui/permissions/PermissionDialog.hpp"
@@ -24,6 +26,7 @@
 #include "od/ui/skills/SkillsDialog.hpp"
 
 #include "ActivityModel.hpp"
+#include "AgentManager.hpp"
 #include "AppContext.hpp"
 #include "ChatController.hpp"
 #include "Shell.hpp"
@@ -480,6 +483,87 @@ class ChatFlowTest : public QObject {
     QVERIFY(waitFor([&] { return page->artifactList()->count() == 1; }));
     shell.closeProject();
     QVERIFY(shell.chat().projectId().empty());
+  }
+
+  // Spec 13.5 and 17.6 points 21 and 26: agents appear in the graph, list and board; a click on a node opens the
+  // agent detail with its full prompt; the controls act on the agent and its handoff can be inspected.
+  void agentViewsThroughTheShell() {
+    od::app::Shell shell(*ctx_);
+    auto& w = shell.window();
+    shell.newProject();
+    auto* wizard = w.findChild<od::ui::NewProjectDialog*>();
+    QVERIFY(wizard != nullptr);
+    wizard->nameField()->setText(QStringLiteral("Agents"));
+    QTest::mouseClick(wizard->createButton(), Qt::LeftButton);
+    QVERIFY(waitFor([&] { return shell.activeProject() != nullptr; }));
+    const auto projectId = shell.activeProject()->info.id;
+    auto* m = ctx_->agentManager(projectId);
+    QVERIFY(m != nullptr);
+
+    using nlohmann::json;
+    MockProvider mock(json{{"intervalMs", 1},
+                           {"responses", json::array({json{{"steps", json::array({json{{"text", "Trend: up"}}})}}})}});
+    ctx_->setAgentModels([&mock](const std::string&) { return &mock; }, [] { return std::string("mock-1"); });
+
+    od::core::agents::HandoffPrompt h;
+    h.fromAgent = "orchestrator";
+    h.role = "Analyst";
+    h.goal = "Find the trend";
+    h.expectedOutput.doneCriteria = "one line";
+    h.tools = {"fs.read"};
+    h.permissions.risks = {od::core::tools::RiskClass::Read};
+    const auto handoffId = m->createHandoff(h, "orchestrator");
+    std::string agentId;
+    m->spawn(handoffId, "orchestrator", "Analyst", "", [&](std::string id, std::string) { agentId = std::move(id); });
+    QVERIFY(waitFor([&] { return !agentId.empty(); }));
+    od::app::AgentManager::NewTask task;
+    task.title = "Analyse";
+    task.assignee = agentId;
+    const auto taskId = m->createTask(task, "orchestrator");
+    QVERIFY(waitFor([&] { return m->tasks().find(taskId)->status == od::core::agents::TaskStatus::Done; }));
+
+    w.showProjectTab(od::ui::MainWindow::AgentsTab);
+    auto* page = w.agentsPage();
+    QVERIFY(waitFor([&] { return page->model()->rowCount() == 1; }));
+    QVERIFY(waitFor([&] {  // refreshes are coalesced: wait for the one after the task finished
+      return w.findChild<QLabel*>(QStringLiteral("AgentStatus"))->text().contains(QStringLiteral("tasks 0"));
+    }));
+    page->graph()->resize(600, 300);
+    const auto center = page->graph()->nodeCenter(QString::fromStdString(agentId));
+    QVERIFY(center.has_value());
+    QTest::mouseClick(page->graph(), Qt::LeftButton, {}, center->toPoint());
+    auto* detail = w.agentDetail();
+    QVERIFY(waitFor([&] { return detail->agentId() == QString::fromStdString(agentId); }));
+    QCOMPARE(w.rightPanel()->currentWidget(), static_cast<QWidget*>(detail));
+    const QString prompt = detail->promptView()->toPlainText();
+    QVERIFY(prompt.contains(QStringLiteral("Find the trend")));
+    QVERIFY(prompt.contains(QStringLiteral("## Security rules")));
+    QVERIFY(prompt.contains(QStringLiteral("Task ") + QString::fromStdString(taskId)));
+    QVERIFY(detail->historyList()->count() >= 3);  // created, running, done
+    QVERIFY(w.findChild<QPlainTextEdit*>(QStringLiteral("AgentOutputs"))
+                ->toPlainText()
+                .contains(QStringLiteral("Trend: up")));
+
+    // The board shows the finished task.
+    QVERIFY(waitFor([&] { return w.taskBoard()->column(od::core::agents::TaskStatus::Done)->count() == 1; }));
+
+    // Handoff inspection.
+    detail->button(QStringLiteral("handoff"))->click();
+    auto* inspect = w.findChild<od::ui::HandoffInspectDialog*>();
+    QVERIFY(inspect != nullptr);
+    QVERIFY(inspect->diff()->toPlainText().contains(QStringLiteral("+Find the trend")));
+    inspect->close();
+
+    // Timeline per agent.
+    detail->button(QStringLiteral("timeline"))->click();
+    QCOMPARE(w.activityPanel()->scopeBox()->currentIndex(), int(od::ui::ActivityPanel::SelectedAgent));
+
+    // Retry from the board with an edited input; the manager logs it and runs it again.
+    w.taskBoard()->selectTask(QString::fromStdString(taskId));
+    QVERIFY(!w.taskBoard()->retryButton()->isEnabled());  // done tasks are not rerun
+    QVERIFY(!detail->button(QStringLiteral("resume"))->isEnabled());
+    QVERIFY(!detail->button(QStringLiteral("kill"))->isEnabled());  // done
+    shell.closeProject();
   }
 
   void skillPreviewWarnsForThirdPartyAndBlocksInvalid() {

@@ -11,6 +11,8 @@
 #include <QTimer>
 #include <QVBoxLayout>
 
+#include "od/ui/mascot/Mascot.hpp"
+
 namespace od::ui {
 
 using core::tools::PromptAnswer;
@@ -77,7 +79,13 @@ PermissionDialog::PermissionDialog(const core::tools::PermissionPrompt& prompt, 
           .arg(qs(call.requestedByAgent.empty() ? std::string("An agent") : call.requestedByAgent).toHtmlEscaped(),
                qs(p.summary).toHtmlEscaped()));
   title->setWordWrap(true);
-  layout->addWidget(title);
+  auto* head = new QHBoxLayout;
+  auto* mascot = new MascotWidget(48, this);  // spec 15.3.4
+  mascot->setObjectName(QStringLiteral("PermissionMascot"));
+  mascot->animator().setState(MascotState::WaitingApproval);
+  head->addWidget(mascot, 0, Qt::AlignTop);
+  head->addWidget(title, 1);
+  layout->addLayout(head);
 
   auto* form = new QFormLayout;
   auto* risk = new QLabel(qs(std::string(core::tools::toString(p.risk))).toUpper());

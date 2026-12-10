@@ -82,6 +82,12 @@ class AgentManager final : public QObject {
     std::int64_t taskTimeoutMs = 30LL * 60 * 1000;
   };
 
+  struct StateEntry {
+    core::agents::AgentState state = core::agents::AgentState::Idle;
+    std::string reason;
+    std::int64_t timeUs = 0;
+  };
+
   struct AgentView {
     std::string id;
     std::string name;
@@ -97,6 +103,12 @@ class AgentManager final : public QObject {
     core::agents::AgentPermissions permissions;
     std::vector<std::string> tools;
     bool tainted = false;
+    std::int64_t createdUs = 0;
+    std::vector<StateEntry> history;  // oldest first
+    std::string systemPrompt;         // exactly what the model gets as system prompt
+    std::string instructions;         // the last task message it received (empty before its first task)
+    std::string lastError;
+    core::agents::HandoffPrompt handoff;
   };
 
   struct PlanStep {
@@ -122,6 +134,7 @@ class AgentManager final : public QObject {
     std::vector<core::agents::AgentMessage> messages;
     std::string planJson;
     int pausedTasks = 0;
+    std::map<std::string, std::vector<StateEntry>> history;  // per agent
   };
   // Pauses unfinished work and reads it. Runs on the project's writer thread (it writes) or in tests.
   [[nodiscard]] static Snapshot loadSnapshot(infra::db::Database& db, std::int64_t nowUs);
@@ -182,11 +195,14 @@ class AgentManager final : public QObject {
   [[nodiscard]] const core::agents::TaskGraph& tasks() const { return graph_; }
   [[nodiscard]] const std::vector<PlanStep>& plan() const { return plan_; }
   [[nodiscard]] std::vector<core::agents::AgentMessage> messagesFor(const std::string& agentId) const;
+  [[nodiscard]] const std::vector<core::agents::AgentMessage>& messages() const { return messages_; }
   [[nodiscard]] std::optional<core::agents::HandoffPrompt> handoff(const std::string& id) const;
   [[nodiscard]] std::size_t activeAgents() const;
   [[nodiscard]] std::size_t runningTasks() const { return graph_.count(core::agents::TaskStatus::Running); }
   // Canonical id of a requester ("chat" and "" are the orchestrator).
   [[nodiscard]] static std::string requester(const std::string& agentId);
+  // System prompt an agent with this handoff gets: security rules, the rendered handoff, project instructions.
+  [[nodiscard]] std::string systemPromptFor(const core::agents::HandoffPrompt& handoff) const;
 
  signals:
   void agentChanged(const QString& agentId);
@@ -255,9 +271,8 @@ class AgentManager final : public QObject {
   bool halted_ = false;
   bool pumpQueued_ = false;
   std::uint64_t nextSerial_ = 0;
-  std::set<std::string> freeStarts_;
-  std::size_t orchestratorRead_ = 0;  // messages_ index up to which the orchestrator has collected its messages  //
-                                      // resumed tasks: the restart does not count as an attempt
+  std::set<std::string> freeStarts_;  // resumed tasks: the restart does not count as an attempt
+  std::size_t orchestratorRead_ = 0;  // messages_ index up to which the orchestrator has collected its messages
 };
 
 // Orchestrator tools only change orchestration state (side effects still go through the agents' own tools), so a

@@ -103,6 +103,7 @@ add_library(od_ui STATIC
   ${PROJECT_SOURCE_DIR}/include/od/ui/skills/SkillsDialog.hpp
   ${PROJECT_SOURCE_DIR}/include/od/ui/projects/ProjectPages.hpp
   ${PROJECT_SOURCE_DIR}/include/od/ui/agents/AgentDialogs.hpp
+  ${PROJECT_SOURCE_DIR}/include/od/ui/agents/AgentViews.hpp
   ui/MainWindow.cpp
   ui/Sidebar.cpp
   ui/SettingsDialog.cpp
@@ -117,7 +118,8 @@ add_library(od_ui STATIC
   ui/mcp/McpPanel.cpp
   ui/skills/SkillsDialog.cpp
   ui/projects/ProjectPages.cpp
-  ui/agents/AgentDialogs.cpp)
+  ui/agents/AgentDialogs.cpp
+  ui/agents/AgentViews.cpp)
 add_library(od::ui ALIAS od_ui)
 target_link_libraries(od_ui PUBLIC od::core Qt6::Widgets PRIVATE md4c::md4c od::options)
 

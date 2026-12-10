@@ -7,6 +7,8 @@
 
 #include <QObject>
 
+#include "od/ui/mascot/Mascot.hpp"
+
 class QTimer;
 
 namespace od::core::projects {
@@ -71,6 +73,12 @@ class Shell final : public QObject {
   void wireAgents();
   void attachAgents(AgentManager& manager);
   void detachAgents();
+  void scheduleAgentViews();
+  void refreshAgentViews();
+  void selectAgent(const QString& agentId);
+  void retryTaskFromUi(const QString& taskId);
+  void showHandoff(const QString& agentId);
+  void updateMascot();
   void refreshProjects();
   void activateProject(std::shared_ptr<ProjectSession> session);
   void showPendingTab();
@@ -104,6 +112,9 @@ class Shell final : public QObject {
   int pendingTab_ = 0;                          // tab to show once the opening project is ready
   std::unique_ptr<IHandoffApprover> approver_;  // handoff previews (spec 10.2)
   std::unique_ptr<IUserAsker> asker_;           // user.ask
+  QTimer* agentViewsTimer_ = nullptr;           // coalesces agent/task changes into one refresh
+  QString selectedAgent_;
+  ui::MascotInputs mascot_;  // what the sidebar and status bar mascot show (spec 15.2)
 };
 
 }  // namespace od::app

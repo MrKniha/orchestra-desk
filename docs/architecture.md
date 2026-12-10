@@ -33,8 +33,8 @@ Pravidlá závislostí:
 
 | Vrstva | Modul | Kľúčové typy | Milník |
 |---|---|---|---|
-| ui | okná, panely | `MainWindow`, `Sidebar`, `ChatView`, `ActivityPanel`, `AgentGraphView`, `TaskBoardView`, `SettingsDialog`, `PermissionDialog` | M2, M4, M9 |
-| ui | mascot | `MascotWidget`, `MascotAnimator`, `paintMascot` (M2), `MascotStateMapper` (M9) | **M2**, M9 |
+| ui | okná, panely | `MainWindow`, `Sidebar`, `ChatView`, `ActivityPanel`, `AgentGraphView`, `TaskBoardView`, `AgentDetailPanel`, `SettingsDialog`, `PermissionDialog` | M2, M4, **M9** |
+| ui | mascot | `MascotWidget`, `MascotAnimator`, `paintMascot` (M2), `mascotStateFor`, `mixPoses` (M9) | **M2**, **M9** |
 | core | chat | `Message`, `ConversationSummary`, `SearchHit`, `toFtsQuery` | **M2** |
 | core | providers | `IModelProvider`, `ModelRequest`, `StreamEvent`, `ProviderRegistry`, `RetryPolicy`, `fitToContext`, `MockProvider` | **M3** |
 | core | skills | `Skill`, `SkillManifest`, `SkillRegistry`, `SkillValidator` | M6 |
@@ -300,3 +300,24 @@ flowchart LR
 - `app/AgentManager` (GUI vlákno): plán, úlohy, spawn, beh agentov (stream, nástroje, rozpočet), retry,
   eskalácia, kill switch, snapshot pri otvorení projektu. `app/OrchestratorTools.cpp`: async nástroje.
   `app/ShellAgents.cpp`: dialógy náhľadu a otázok, kill/resume v Prehľade. `ui/agents/AgentDialogs`.
+
+## 17. Agentské UI (M9, ADR-0014)
+
+```mermaid
+flowchart LR
+    AM[AgentManager] -->|agentChanged, taskChanged, messagePosted| T[časovač 100 ms]
+    T --> R[Shell::refreshAgentViews]
+    R -->|AgentInfo, GraphEdge| G[AgentGraphView<br/>layeredLayout]
+    R --> L[AgentListModel]
+    R -->|TaskInfo| B[TaskBoardView<br/>Kanban / tabuľka]
+    R --> D[AgentDetailPanel]
+    G & L -->|agentActivated| S[Shell::selectAgent]
+    S --> D
+    S -->|setSelection| A[ActivityPanel<br/>rozsah agent/úloha]
+    D & B -->|pause, resume, cancel, retry, kill| AM
+    APP[chat, nástroje, povolenia, agenti] -->|MascotInputs| M[mascotStateFor → MascotAnimator]
+```
+
+- `ui/agents/AgentViews`: graf, zoznam, board, detail, `HandoffInspectDialog`, `RetryTaskDialog`; nezávisí od app.
+- `app/ShellAgents.cpp`: plnenie views z `AgentManager`, ovládanie pod menom `user`, výber agenta, stav maskota.
+- `ui/mascot`: animácie všetkých stavov, prechody 200 ms, `mascotStateFor` s prioritami stavov.
