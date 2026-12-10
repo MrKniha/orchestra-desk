@@ -45,11 +45,11 @@ Pravidlá závislostí:
 | core | config | `ConfigStore` (+ `config.schema.json`), `ISecretStore` | **M1** |
 | core | storage | `Database`, `Migration`, `*Repository` | M1 |
 | core / infra / app | projects | `ProjectInfo`, `ProjectStore` (export/import `.odproj`), `ProjectsManager` | **M7** |
-| core | agents | `Agent`, `AgentRuntime`, `AgentState`, `AgentBudget` | M8 |
-| core | orchestrator | `Orchestrator`, `Plan`, `OrchestratorTools` | M8 |
-| core | scheduler | `Task`, `TaskGraph`, `TaskScheduler` | M8 |
+| core / infra / app | agents | `AgentState`, `Budget`, `AgentPermissions`, `agentPolicy`, `AgentRepository`, `AgentManager` | **M8** |
+| app | orchestrator | `registerOrchestratorTools`, `orchestrationRule`, plán v `meta` | **M8** |
+| core | scheduler | `Task`, `TaskGraph`, `RetryPolicy` (plánovanie v `AgentManager`) | **M8** |
 | infra | artifacts | `ArtifactRepository`, `ArtifactVersion`, nástroj `artifact.save` (app) | **M7** |
-| core | bus | `AgentMessage`, `Mailbox`, `AgentBus`, `HandoffPrompt` | M8 |
+| core | bus | `AgentMessage`, `renderForRecipient`, `HandoffPrompt`, `PreviewPolicy` | **M8** |
 | core | events | `EventBus`, `ActivityEvent` | **M1** |
 | core | util | `IClock`, `UuidV7Generator`, `writeFileAtomic` (M1), `Inbox` (M3) | **M1**, **M3** |
 | infra | db | `Database`, `Statement`, `Transaction`, `migrate`, `DbWriteQueue`, `DbReadPool`, `ActivityRepository`, `ConversationRepository` | **M1**, **M2** |
@@ -278,3 +278,25 @@ flowchart LR
   `artifact.save`. `app/ShellProjects.cpp`: wizard, projektový pohľad, prehľad, artefakty, nastavenia, export
   a import. `ui/projects`: `NewProjectDialog`, `ProjectOverviewPage`, `ArtifactsPage`, `ProjectSettingsPage`.
 
+## 16. Multi-agent (M8, ADR-0013)
+
+```mermaid
+flowchart LR
+    CHAT[Chat projektu<br/>orchestrátor] -->|orchestrator:* nástroje| AM[AgentManager]
+    AM --> TG[TaskGraph<br/>priorita, FIFO, backoff]
+    AM -->|handoff.create / agent.spawn| HP[HandoffPrompt<br/>validácia, SHA-256]
+    HP -->|náhľad podľa PreviewPolicy| DLG[HandoffPreviewDialog]
+    AM -->|streamRound| PROV[provider modelu]
+    AM -->|setAgentPolicies| TE[ToolExecutor<br/>decideAll: projekt ∩ agent]
+    AM -->|správy s pôvodom| MB[Mailbox]
+    AM -->|writer job| REPO[(AgentRepository<br/>project.db)]
+    KILL[Kill switch] --> AM
+    KILL -->|cancelWhere| TE
+```
+
+- `core/agents`: stavový automat, rozpočet, povolenia agenta a `agentPolicy`, správy, `RetryPolicy`,
+  `TaskGraph`, `HandoffPrompt` a `PreviewPolicy`.
+- `infra/db/AgentRepository`: agenti, história stavov, úlohy so závislosťami, handoffy, správy, `pauseUnfinished`.
+- `app/AgentManager` (GUI vlákno): plán, úlohy, spawn, beh agentov (stream, nástroje, rozpočet), retry,
+  eskalácia, kill switch, snapshot pri otvorení projektu. `app/OrchestratorTools.cpp`: async nástroje.
+  `app/ShellAgents.cpp`: dialógy náhľadu a otázok, kill/resume v Prehľade. `ui/agents/AgentDialogs`.

@@ -22,6 +22,7 @@
 #include "od/ui/theme/Theme.hpp"
 
 #include "ActivityModel.hpp"
+#include "AgentManager.hpp"
 #include "AppContext.hpp"
 #include "ChatController.hpp"
 #include "ProviderService.hpp"
@@ -125,6 +126,7 @@ Shell::Shell(AppContext& context, QObject* parent)
   providers_->loadKeys();
   wireMcp();
   wireProjects();
+  wireAgents();
 
   // Splitter widths survive restarts (spec 5.1).
   QSettings settings;
@@ -137,6 +139,7 @@ Shell::Shell(AppContext& context, QObject* parent)
 
 Shell::~Shell() {
   chat_->stopGeneration();
+  detachAgents();  // the managers outlive the window their dialogs belong to
   disconnect(&context_.eventBus(), nullptr, this, nullptr);
   // Pending prompts answer Deny now, while the window that shows their count is still whole.
   prompter_->cancelAll();

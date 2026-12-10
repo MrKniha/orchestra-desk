@@ -172,16 +172,9 @@ AppContext::AppContext(AppOptions options)
          }});
   }
   registerArtifactTool(*tools_, *projects_, *eventBus_, clock_, *ids_);
+  registerOrchestratorTools(*tools_, [this](const std::string& projectId) { return agentManager(projectId); });
   toolExecutor_ = std::make_unique<core::tools::ToolExecutor>(
-      *tools_, *eventBus_, clock_,
-      [writer = dbWriter_.get(), projects = projects_.get()](core::audit::AuditEntry entry) {
-        // Each project's chain lives in its own project.db (spec 9.1).
-        const auto project = projects->writerFor(entry.projectId);
-        (project ? project.get() : writer)->post([entry = std::move(entry)](infra::db::Database& db) {
-          infra::db::AuditRepository::append(db, entry);
-        });
-      },
-      [redactor](std::string_view text) { return redactor->redact(text); });
+      *tools_, *eventBus_, clock_, auditSink(), [redactor](std::string_view text) { return redactor->redact(text); });
   McpManager::Deps mcp;
   mcp.bus = eventBus_.get();
   mcp.tools = tools_.get();
@@ -203,8 +196,66 @@ void AppContext::startMcp() {
   mcp_->configure(config_->effective()["mcp"], true);
 }
 
+std::function<void(core::audit::AuditEntry)> AppContext::auditSink() {
+  return [writer = dbWriter_.get(), projects = projects_.get()](core::audit::AuditEntry entry) {
+    // Each project's chain lives in its own project.db (spec 9.1).
+    const auto project = projects->writerFor(entry.projectId);
+    (project ? project.get() : writer)->post([entry = std::move(entry)](infra::db::Database& db) {
+      infra::db::AuditRepository::append(db, entry);
+    });
+  };
+}
+
+AgentManager* AppContext::agentManager(const std::string& projectId) {
+  const auto it = agents_.find(projectId);
+  return it == agents_.end() ? nullptr : it->second.get();
+}
+
+std::vector<AgentManager*> AppContext::agentManagers() {
+  std::vector<AgentManager*> out;
+  for (auto& [id, m] : agents_) out.push_back(m.get());
+  return out;
+}
+
+AgentManager& AppContext::startAgents(const ProjectSession& session, AgentManager::Snapshot snapshot) {
+  stopAgents(session.info.id);
+  AgentManager::Deps d;
+  d.project = session.info;
+  d.tools = projectToolContext(session.info);
+  d.writer = session.writer;
+  d.bus = eventBus_.get();
+  d.clock = &clock_;
+  d.ids = ids_.get();
+  d.executor = toolExecutor_.get();
+  d.registry = tools_.get();
+  d.providerFor = [this](const std::string& model) { return agentProvider_ ? agentProvider_(model) : nullptr; };
+  d.defaultModel = [this, project = session.info.defaultModel] {
+    return !project.empty() ? project : agentModel_ ? agentModel_() : std::string();
+  };
+  d.audit = auditSink();
+  d.toolFilter = projectToolFilter(session.info);
+  auto m = std::make_unique<AgentManager>(std::move(d));
+  m->restore(std::move(snapshot));
+  auto& ref = *m;
+  agents_[session.info.id] = std::move(m);
+  return ref;
+}
+
+void AppContext::stopAgents(const std::string& projectId) {
+  agents_.erase(projectId);
+}
+
+void AppContext::setAgentModels(std::function<core::providers::IModelProvider*(const std::string&)> providerFor,
+                                std::function<std::string()> defaultModel) {
+  agentProvider_ = std::move(providerFor);
+  agentModel_ = std::move(defaultModel);
+}
+
 void AppContext::killSwitch() {
   logger_->warn("kill switch: stopping all tools and model requests");
+  for (auto& [id, manager] : agents_) {
+    manager->killProject("user");
+  }
   const std::size_t tools = toolExecutor_->running();
   toolExecutor_->cancelAll();
   providers_->cancelAll();
@@ -267,6 +318,7 @@ void AppContext::applySecurityConfig() {
 }
 
 AppContext::~AppContext() {
+  agents_.clear();        // stops agent runs before the tools and providers they use
   mcp_.reset();           // ends MCP calls, stops server processes
   toolExecutor_.reset();  // cancels running tools and waits for them
   providers_.reset();     // cancels streams

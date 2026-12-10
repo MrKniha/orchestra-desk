@@ -46,6 +46,7 @@ class PermissionPrompter final : public QObject, public core::tools::IPermission
 
   void ask(const core::tools::PermissionPrompt& prompt, std::function<void(core::tools::PromptAnswer)> answer) override;
   void cancelAll() override;
+  void cancel(const std::string& promptId) override;
   void setTimeoutSec(int seconds) { timeoutSec_ = seconds; }  // 0 = never (spec 5.10.5)
 
   [[nodiscard]] int pending() const;
@@ -69,6 +70,7 @@ class PermissionPrompter final : public QObject, public core::tools::IPermission
   std::function<void(core::tools::PromptAnswer)> current_;
   QPointer<PermissionDialog> dialog_;
   QString currentSummary_;
+  std::string currentId_;
   int timeoutSec_ = 0;
 };
 

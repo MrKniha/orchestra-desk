@@ -139,7 +139,9 @@ ProjectOverviewPage::ProjectOverviewPage(QWidget* parent)
       usage_(cardLabel(QStringLiteral("UsageCard"), this)),
       connections_(cardLabel(QStringLiteral("ConnectionsCard"), this)),
       approve_(new QPushButton(tr("Approve once"), this)),
-      deny_(new QPushButton(tr("Deny"), this)) {
+      deny_(new QPushButton(tr("Deny"), this)),
+      kill_(new QPushButton(tr("Stop all agents"), this)),
+      resume_(new QPushButton(tr("Resume the scheduler"), this)) {
   setObjectName(QStringLiteral("ProjectOverview"));
   auto* outer = new QVBoxLayout(this);
   auto* scroll = new QScrollArea(this);
@@ -153,6 +155,20 @@ ProjectOverviewPage::ProjectOverviewPage(QWidget* parent)
   title_->setFont(tf);
   title_->setWordWrap(true);
   layout->addWidget(title_);
+  auto* controls = new QHBoxLayout;
+  kill_->setObjectName(QStringLiteral("KillProjectButton"));
+  kill_->setAccessibleName(tr("Kill switch: stop every agent of this project"));
+  kill_->setToolTip(
+      tr("Cancels model requests, tools and processes of this project's agents (Ctrl+Shift+K stops "
+         "everything in the app)"));
+  resume_->setObjectName(QStringLiteral("ResumeSchedulerButton"));
+  resume_->setVisible(false);
+  connect(kill_, &QPushButton::clicked, this, &ProjectOverviewPage::killRequested);
+  connect(resume_, &QPushButton::clicked, this, &ProjectOverviewPage::resumeRequested);
+  controls->addWidget(kill_);
+  controls->addWidget(resume_);
+  controls->addStretch();
+  layout->addLayout(controls);
 
   auto* grid = new QGridLayout;
   grid->addWidget(cardBox(tr("Active agents"), agents_, inner), 0, 0);
@@ -205,8 +221,13 @@ QLabel* ProjectOverviewPage::card(const QString& objectName) const {
 
 void ProjectOverviewPage::setData(const ProjectOverviewData& d) {
   title_->setText(d.description.isEmpty() ? d.name : d.name + QStringLiteral("\n") + d.description);
-  agents_->setText(d.maxAgents > 0 ? tr("%1 of at most %2").arg(d.activeAgents).arg(d.maxAgents)
-                                   : QString::number(d.activeAgents));
+  QString agentText =
+      d.maxAgents > 0 ? tr("%1 of at most %2").arg(d.activeAgents).arg(d.maxAgents) : QString::number(d.activeAgents);
+  if (!d.agents.isEmpty()) {
+    agentText += QStringLiteral("\n") + d.agents.join(QStringLiteral("\n"));
+  }
+  agents_->setText(agentText);
+  resume_->setVisible(d.schedulerHalted);
   tasks_->setText(d.maxParallelTasks > 0 ? tr("%1 (at most %2 in parallel)").arg(d.runningTasks).arg(d.maxParallelTasks)
                                          : QString::number(d.runningTasks));
   pending_->setText(listOrNone(d.pendingPermissions, tr("Nothing is waiting.")));

@@ -4,6 +4,18 @@ Formát podľa [Keep a Changelog](https://keepachangelog.com/), verzie podľa [S
 
 ## [Unreleased]
 
+### M8 – Multi-agent
+- `core/agents`: stavový automat agenta, rozpočet, povolenia a `agentPolicy`, správy s pôvodom, `RetryPolicy`,
+  `TaskGraph` (DAG, priorita, FIFO, backoff), `HandoffPrompt` (validácia, render, SHA-256) a `PreviewPolicy`.
+- `AgentRepository`: agenti, história stavov, úlohy, handoffy, správy; reštart pozastaví nedokončenú prácu.
+- `AgentManager`: orchestrátor v chate projektu, spawn len z handoffu, paralelné úlohy, retry a eskalácia,
+  rozpočty, mailbox, kill switch projektu aj agenta.
+- Async nástroje (`ITool::isAsync`), orchestrátorské nástroje `plan.*`, `task.*`, `handoff.create`, `agent.*`,
+  `results.collect`, `user.ask`; `orchestrationRule()`.
+- `ToolExecutor`: reťaz politík per agent (`decideAll`), `cancelWhere`, `IPermissionPrompter::cancel`.
+- UI: `HandoffPreviewDialog`, `UserQuestionDialog`, kill/resume a agenti v Prehľade projektu.
+- ADR-0013.
+
 ### M7 – Projekty
 - `ProjectStore`: index projektov, priečinok projektu (`project.db`, `artifacts/`, `workspace/`, `skills/`,
   `backups/`, `exports/`), vlastnosti v `meta`, presun do koša.

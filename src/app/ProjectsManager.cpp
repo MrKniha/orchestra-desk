@@ -7,6 +7,8 @@
 #include "od/infra/db/AppSchema.hpp"
 #include "od/infra/db/ArtifactRepository.hpp"
 
+#include "AgentManager.hpp"
+
 namespace od::app {
 namespace {
 
@@ -105,7 +107,8 @@ core::permissions::Policy projectPolicy(const ProjectInfo& project, const core::
     }
   }
   p.readRoots = global.readRoots;
-  p.rules = global.rules;
+  p.rules = {orchestrationRule()};
+  p.rules.insert(p.rules.end(), global.rules.begin(), global.rules.end());
   const auto own = core::projects::projectRules(project);
   p.rules.insert(p.rules.end(), own.begin(), own.end());
   p.trustTaintedContext = project.trustTaintedContext;

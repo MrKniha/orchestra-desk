@@ -1,5 +1,7 @@
 #include "od/ui/permissions/PermissionDialog.hpp"
 
+#include <algorithm>
+
 #include <QFontDatabase>
 #include <QFormLayout>
 #include <QHBoxLayout>
@@ -215,6 +217,7 @@ void PermissionPrompter::showNext() {
   queue_.pop_front();
   current_ = std::move(item.answer);
   currentSummary_ = QString::fromStdString(item.prompt.prepared.summary);
+  currentId_ = item.prompt.id;
   auto* dlg = new PermissionDialog(item.prompt, window_);
   dialog_ = dlg;
   dlg->setQueued(static_cast<int>(queue_.size()));
@@ -230,6 +233,7 @@ void PermissionPrompter::finishCurrent(PromptAnswer answer) {
   current_ = nullptr;
   dialog_ = nullptr;
   currentSummary_.clear();
+  currentId_.clear();
   if (done) {
     done(answer);
   }
@@ -240,6 +244,27 @@ void PermissionPrompter::finishCurrent(PromptAnswer answer) {
       showNext();
     }
   });
+}
+
+void PermissionPrompter::cancel(const std::string& promptId) {
+  if (current_ && currentId_ == promptId) {
+    if (dialog_) {
+      dialog_->reject();  // answers Deny through finishCurrent
+    } else {
+      finishCurrent(PromptAnswer::Deny);
+    }
+    return;
+  }
+  const auto it = std::find_if(queue_.begin(), queue_.end(), [&](const Item& i) { return i.prompt.id == promptId; });
+  if (it != queue_.end()) {
+    auto answer = std::move(it->answer);
+    queue_.erase(it);
+    if (dialog_) {
+      dialog_->setQueued(static_cast<int>(queue_.size()));
+    }
+    answer(PromptAnswer::Deny);
+    emit pendingChanged(pending());
+  }
 }
 
 void PermissionPrompter::cancelAll() {

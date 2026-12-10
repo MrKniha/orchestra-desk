@@ -90,6 +90,7 @@ std::map<std::string, std::string> ProjectInfo::toMeta() const {
           {"permission_template", permissionTemplate},
           {"rules", rules.dump()},
           {"trust_tainted_context", trustTaintedContext ? "1" : "0"},
+          {"handoff_preview", handoffPreview},
           {"limits", limits.toJson().dump()},
           {"skills", json(skills).dump()},
           {"mcp_servers", json(mcpServers).dump()},
@@ -125,6 +126,9 @@ ProjectInfo ProjectInfo::fromMeta(const std::map<std::string, std::string>& meta
     p.rules = r;
   }
   p.trustTaintedContext = get("trust_tainted_context") == "1";
+  if (const auto preview = get("handoff_preview"); preview == "always" || preview == "never") {
+    p.handoffPreview = preview;
+  }
   p.limits = ProjectLimits::fromJson(json::parse(get("limits"), nullptr, false));
   p.skills = stringList(get("skills"));
   p.mcpServers = stringList(get("mcp_servers"));

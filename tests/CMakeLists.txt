@@ -25,7 +25,8 @@ add_executable(od_unit_tests
   unit/AuditLogTest.cpp
   unit/ToolSafetyTest.cpp
   unit/JsonRpcTest.cpp
-  unit/SkillTest.cpp)
+  unit/SkillTest.cpp
+  unit/AgentsCoreTest.cpp)
 target_link_libraries(od_unit_tests PRIVATE od::app od::infra od::core GTest::gtest GTest::gtest_main od::options)
 set_target_properties(od_unit_tests PROPERTIES AUTOMOC OFF)
 gtest_discover_tests(od_unit_tests DISCOVERY_MODE PRE_TEST)
@@ -100,3 +101,10 @@ add_test(NAME integration.Skills COMMAND od_skill_tests)
 add_executable(od_project_tests integration/ProjectIntegrationTest.cpp)
 target_link_libraries(od_project_tests PRIVATE od::app od::infra od::core GTest::gtest GTest::gtest_main od::options)
 add_test(NAME integration.Projects COMMAND od_project_tests)
+
+# Multi-agent orchestration (spec 13.4): agents, tasks, handoffs, kill switch, restart, injection.
+qt_add_executable(od_agent_tests integration/AgentIntegrationTest.cpp)
+target_link_libraries(od_agent_tests PRIVATE od::app od::infra od::core Qt6::Network Qt6::Test od::options)
+target_compile_definitions(od_agent_tests PRIVATE OD_SANDBOX_PROBE="$<TARGET_FILE:od_sandbox_probe>")
+add_dependencies(od_agent_tests od_sandbox_probe)
+add_test(NAME integration.Agents COMMAND od_agent_tests)
