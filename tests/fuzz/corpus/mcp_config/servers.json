@@ -1,0 +1,1 @@
+[{"name": "docs", "transport": "http", "url": "https://example.com/mcp", "trusted": true}, {"name": "fs", "command": "server", "args": ["--root", "."], "maxCallsPerMinute": 10}, {"name": 5}]

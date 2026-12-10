@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: "17 2 * * *"  # nightly: long fuzz runs (spec 13.7)
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -37,7 +40,7 @@ jobs:
           - { name: "Ubuntu 22.04 GCC 13", os: ubuntu-22.04, preset: ci-linux, cc: gcc-13, cxx: g++-13 }
           - { name: "Ubuntu 24.04 ASan+UBSan", os: ubuntu-24.04, preset: ci-asan, cc: gcc-13, cxx: g++-13 }
           - { name: "Ubuntu 24.04 TSan", os: ubuntu-24.04, preset: ci-tsan, cc: gcc-13, cxx: g++-13 }
-          - { name: "Fuzz (libFuzzer, 60 s per target)", os: ubuntu-24.04, preset: ci-fuzz, cc: clang-18, cxx: clang++-18, fuzz: true }
+          - { name: "Fuzz (libFuzzer)", os: ubuntu-24.04, preset: ci-fuzz, cc: clang-18, cxx: clang++-18, fuzz: true }
           - { name: "Windows MSVC", os: windows-2022, preset: ci-windows }
           - { name: "macOS arm64 Apple Clang", os: macos-15, preset: ci-macos }
     env:
@@ -113,8 +116,11 @@ jobs:
       - name: Fuzz
         if: ${{ matrix.fuzz }}
         run: |
-          for target in sse ndjson provider_stream jsonrpc skillmd odproj_manifest; do
+          # 60 s per target on a pull request, 10 min in the nightly run.
+          seconds=${{ github.event_name == 'schedule' && 600 || 60 }}
+          export QT_QPA_PLATFORM=offscreen
+          for target in sse ndjson provider_stream jsonrpc skillmd odproj_manifest mcp_config markdown; do
             mkdir -p "$RUNNER_TEMP/corpus-$target"
-            "build/${{ matrix.preset }}/tests/fuzz/od_fuzz_$target" -max_total_time=60 -rss_limit_mb=2048 \
+            "build/${{ matrix.preset }}/tests/fuzz/od_fuzz_$target" -max_total_time=$seconds -rss_limit_mb=2048 \
               "$RUNNER_TEMP/corpus-$target" "tests/fuzz/corpus/$target"
           done

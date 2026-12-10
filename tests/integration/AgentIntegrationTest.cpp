@@ -123,6 +123,31 @@ json toolUse(const std::string& id, const std::string& name, json input) {
           {"usage", {{"input", 10}, {"output", 5}}}};
 }
 
+// Resident memory of this process, or 0 where it is not cheap to read.
+std::int64_t residentBytes() {
+#ifdef __linux__
+  std::ifstream statm("/proc/self/statm");
+  std::int64_t pages = 0;
+  std::int64_t resident = 0;
+  if (statm >> pages >> resident) return resident * 4096;
+#endif
+  return 0;
+}
+
+bool underSanitizer() {
+#if defined(__SANITIZE_ADDRESS__) || defined(__SANITIZE_THREAD__)
+  return true;
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer) || __has_feature(thread_sanitizer)
+  return true;
+#else
+  return false;
+#endif
+#else
+  return false;
+#endif
+}
+
 json error(const std::string& code, bool retryable = false) {
   return {
       {"steps", json::array({{{"error", {{"code", code}, {"message", "mock " + code}, {"retryable", retryable}}}}})}};
@@ -567,6 +592,70 @@ class AgentIntegrationTest : public QObject {
     QVERIFY(!call("agent.spawn",
                   {{"role", "Late"}, {"goal", "g"}, {"expected_output", {{"format", "text"}, {"done_criteria", "d"}}}})
                  .result.ok);
+  }
+
+  // M10 load test (spec 12.1, 17.6 point 27): 8 agents with 3 tasks each run in parallel up to the limit, the
+  // memory per agent stays small, and the kill switch stops 8 running agents within a second.
+  void eightAgentsUnderLoad() {
+    od::core::projects::ProjectLimits limits;
+    limits.maxAgents = 8;
+    limits.maxParallelTasks = 8;
+    limits.toolCallsPerMinute = 1000;
+    const auto rssBefore = residentBytes();
+    std::vector<std::string> agents;
+    for (int i = 0; i < 8; ++i) {
+      const std::string name = "mock-load-" + std::to_string(i);
+      // The first reply is slow enough that all 8 tasks overlap even on a slow runner.
+      model(name, json::array({text("r1", 1500), text("r2", 50), text("r3", 50)}), 1);
+    }
+    makeManager(limits);
+    for (int i = 0; i < 8; ++i) agents.push_back(spawn("Worker" + std::to_string(i), "mock-load-" + std::to_string(i)));
+    QVERIFY(std::none_of(agents.begin(), agents.end(), [](const std::string& a) { return a.empty(); }));
+    std::size_t maxRunning = 0;
+    connect(manager_.get(), &AgentManager::taskChanged, this,
+            [&] { maxRunning = std::max(maxRunning, manager_->runningTasks()); });
+    std::vector<std::string> tasks;
+    QElapsedTimer timer;
+    timer.start();
+    for (const auto& a : agents) {
+      for (int k = 0; k < 3; ++k) tasks.push_back(createTask("load " + std::to_string(k), a));
+    }
+    QVERIFY(QTest::qWaitFor(
+        [&] {
+          return std::all_of(tasks.begin(), tasks.end(),
+                             [&](const std::string& t) { return status(t) == TaskStatus::Done; });
+        },
+        30000));
+    qInfo("8 agents x 3 tasks: %lld ms, at most %zu running", static_cast<long long>(timer.elapsed()), maxRunning);
+    QCOMPARE(maxRunning, std::size_t{8});
+    const auto rssAfter = residentBytes();
+    if (rssBefore > 0 && rssAfter > 0 && !underSanitizer()) {
+      const auto perAgent = (rssAfter > rssBefore ? rssAfter - rssBefore : 0) / 8;
+      qInfo("memory per agent: %lld KiB", static_cast<long long>(perAgent / 1024));
+      QVERIFY2(perAgent <= 10LL * 1024 * 1024, std::to_string(perAgent).c_str());  // spec 12.1: <= 10 MB
+    }
+
+    // The kill switch with 8 agents in the middle of a long answer.
+    std::vector<std::string> slow;
+    for (int i = 0; i < 8; ++i) {
+      const std::string name = "mock-slow-" + std::to_string(i);
+      model(name, json::array({text("slow", 20000)}), 1);
+      slow.push_back(spawn("Slow" + std::to_string(i), name));
+    }
+    // Finished agents no longer count against maxAgents.
+    QVERIFY(std::none_of(slow.begin(), slow.end(), [](const std::string& a) { return a.empty(); }));
+    for (const auto& a : slow) createTask("slow", a);
+    QVERIFY(QTest::qWaitFor([&] { return manager_->runningTasks() == 8; }, 10000));
+    timer.restart();
+    manager_->killProject("user");
+    QVERIFY(QTest::qWaitFor(
+        [&] {
+          return std::all_of(slow.begin(), slow.end(),
+                             [&](const std::string& a) { return state(a) == AgentState::Cancelled; });
+        },
+        1000));
+    QVERIFY2(timer.elapsed() < 1000, std::to_string(timer.elapsed()).c_str());
+    QCOMPARE(manager_->runningTasks(), std::size_t{0});
   }
 
   // 13.4.8: a restart in the middle of a run brings the tasks back paused; they never run on their own.

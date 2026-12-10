@@ -4,6 +4,14 @@ Formát podľa [Keep a Changelog](https://keepachangelog.com/), verzie podľa [S
 
 ## [Unreleased]
 
+### M10 – Výkon a robustnosť
+- Watchdog GUI vlákna (`UiWatchdog`): zablokovanie > 50 ms so zásobníkom v logu; debug buildy, `OD_WATCHDOG=1`.
+- Výkonnostné testy `perf.Budgets` (štart, projekt so 100k eventmi, scroll, fulltext v 10k konverzáciách,
+  100k eventov cez EventBus) a záťažový test 8 agentov s pamäťou na agenta a kill switchom.
+- Redactor: regex iba pri výskyte kľúčového slova; 100k eventov 10,8 s → 0,6 s.
+- MCP konfigurácia: pole nesprávneho typu je chyba konfigurácie, nie výnimka (nájdené fuzzerom).
+- Fuzz ciele `od_fuzz_mcp_config` a `od_fuzz_markdown`; nočný CI beh 10 min na cieľ. ADR-0015.
+
 ### M9 – Agentské UI
 - Záložka Agenti: graf (vlastný `QPainter`, vrstvený layout, zoom, posun, klik otvorí detail) a zoznam agentov.
 - Záložka Úlohy: Kanban podľa stavu alebo tabuľka, „blokované: N“, zrušenie a opätovné spustenie s úpravou vstupu.

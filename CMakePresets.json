@@ -152,7 +152,9 @@
         "od_fuzz_provider_stream",
         "od_fuzz_jsonrpc",
         "od_fuzz_skillmd",
-        "od_fuzz_odproj_manifest"
+        "od_fuzz_odproj_manifest",
+        "od_fuzz_mcp_config",
+        "od_fuzz_markdown"
       ]
     }
   ],
@@ -183,7 +185,7 @@
       "configurePreset": "dev-tsan",
       "filter": {
         "exclude": {
-          "name": "^ui\\.|^integration\\.(Sandbox|Tools)$"
+          "name": "^ui\\.|^perf\\.|^integration\\.(Sandbox|Tools)$"
         }
       },
       "environment": {
@@ -216,7 +218,7 @@
       "configurePreset": "ci-tsan",
       "filter": {
         "exclude": {
-          "name": "^ui\\.|^integration\\.(Sandbox|Tools)$"
+          "name": "^ui\\.|^perf\\.|^integration\\.(Sandbox|Tools)$"
         }
       },
       "environment": {

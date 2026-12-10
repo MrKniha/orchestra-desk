@@ -26,6 +26,7 @@
 #include "AppContext.hpp"
 #include "ChatController.hpp"
 #include "ProviderService.hpp"
+#include "UiWatchdog.hpp"
 
 namespace od::app {
 
@@ -141,6 +142,12 @@ Shell::Shell(AppContext& context, QObject* parent)
   wireMcp();
   wireProjects();
   wireAgents();
+  if (UiWatchdog::wanted()) {
+    auto logger = context_.logger();
+    watchdog_ = std::make_unique<UiWatchdog>([logger](const UiWatchdog::Stall& s) {
+      logger->warn("UI thread blocked for {} ms{}{}", s.ms, s.stack.empty() ? "" : "\n", s.stack);
+    });
+  }
 
   // Splitter widths survive restarts (spec 5.1).
   QSettings settings;
@@ -152,6 +159,7 @@ Shell::Shell(AppContext& context, QObject* parent)
 }
 
 Shell::~Shell() {
+  watchdog_.reset();
   chat_->stopGeneration();
   detachAgents();  // the managers outlive the window their dialogs belong to
   disconnect(&context_.eventBus(), nullptr, this, nullptr);

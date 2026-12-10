@@ -1,0 +1,1 @@
+{"mcpServers": {"files": {"command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "/tmp"], "env": {"A": "b"}}, "remote": {"url": "https://example.com/mcp", "type": "sse", "headers": {"Authorization": "Bearer x"}}}}
