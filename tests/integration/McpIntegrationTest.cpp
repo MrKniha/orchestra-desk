@@ -1,4 +1,5 @@
 // MCP client integration tests (spec 8, acceptance 16-19) against the mock servers in tests/mock_mcp.
+#include <cstdio>
 #include <filesystem>
 #include <memory>
 #include <vector>
@@ -102,6 +103,10 @@ class McpIntegrationTest : public QObject {
   bool sandboxUsable() const { return sandbox_->available(); }
 
  private slots:
+  void initTestCase() {
+    // ctest reads stdout through a pipe, which the C runtime buffers fully: a crash would lose every line before it.
+    std::setvbuf(stdout, nullptr, _IONBF, 0);
+  }
   void init() {
     fs::create_directories(ws_);
     http_ = std::make_unique<od::infra::net::QtHttpClient>();
