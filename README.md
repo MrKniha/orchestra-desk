@@ -3,7 +3,8 @@
 Natívna desktopová aplikácia AI asistenta pre Windows, Linux a macOS v **C++20 a Qt 6 Widgets**.
 Projekty, orchestrátor a subagenti, Skills, MCP klient, prísny bezpečnostný model a maskot **Bystrík**.
 
-> Stav: **M11 – Balenie, podpisovanie, aktualizácie**. Plán milníkov je v [`docs/architecture.md`](docs/architecture.md),
+> Stav: **M12 – Akceptácia**, všetky milníky M0–M12 sú hotové. Návod pre používateľov je v
+> [`docs/user-guide.md`](docs/user-guide.md). Plán milníkov je v [`docs/architecture.md`](docs/architecture.md),
 > priebeh v [`CHANGELOG.md`](CHANGELOG.md) a [`docs/milestones/`](docs/milestones/).
 
 ## Požiadavky
@@ -105,6 +106,8 @@ v Nastaveniach → Všeobecné. Detaily: [`docs/milestones/M11.md`](docs/milesto
 
 ## Dokumentácia
 
+- [Používateľská príručka](docs/user-guide.md)
+- [Akceptačné kritériá a manuálny test plán](docs/acceptance.md)
 - [Architektúra](docs/architecture.md)
 - [Bezpečnostný model](docs/security.md)
 - [ADR](docs/adr/)

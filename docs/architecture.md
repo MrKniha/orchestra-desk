@@ -1,6 +1,6 @@
 # Orchestra Desk – architektúra
 
-Stav: **M2 – hlavné okno a chat**. Dokument sa aktualizuje po každom milníku.
+Stav: **M12 – akceptácia (v1.0)**. Dokument sa aktualizuje po každom milníku.
 
 ## 1. Prehľad
 
@@ -343,3 +343,15 @@ flowchart LR
 - `app/Translations`: `.qm` z `i18n/*.ts` vložené do `:/i18n`, jazyk z `general.language` pri štarte.
 - Balenie: `cmake/OdInstall.cmake` (CPack WIX/DragNDrop/DEB, `OD_BUNDLE_QT`), `packaging/` (ikony, `.desktop`,
   AppStream, `sign.cmake`, `make-appimage.sh`, `make-manifest.sh`), nástroje `od-update-sign` a `od-render-icons`.
+
+## 20. Akceptácia (M12, ADR-0018)
+
+- `ui/chat/ChatView`: `markdownSegments` a `MessageDelegate` s cache odsekov (`segments_`) a pixmáp
+  (`QPixmapCache`); kreslia sa iba viditeľné odseky.
+- `tests/acceptance` (`acceptance.Scenarios`): end-to-end scenáre cez skutočný HTTP stack a `Shell`, napr.
+  thinking bloky z mock servera sa neobjavia v UI, v eventoch ani v žiadnom súbore na disku.
+- `perf.Budgets` doplnený o `idleMemory` (Linux, RSS po štarte) a `streamingKeepsTheLoopResponsive` (p99
+  oneskorenia 4 ms sondy počas streamu).
+- CI job `coverage`: debug build s `--coverage`, `gcovr` s prahom 80 % riadkov pre `src/core` a `include/od/core`.
+- Dokumentácia pre používateľov: [`user-guide.md`](user-guide.md); mapa akceptačných kritérií a manuálny test
+  plán: [`acceptance.md`](acceptance.md); bezpečnostný model: [`security.md`](security.md).

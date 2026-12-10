@@ -4,6 +4,16 @@ Formát podľa [Keep a Changelog](https://keepachangelog.com/), verzie podľa [S
 
 ## [Unreleased]
 
+### M12 – Akceptácia
+- Mapa všetkých 34 akceptačných kritérií na testy a manuálny test plán (`docs/acceptance.md`).
+- Používateľská príručka (`docs/user-guide.md`), bezpečnostný model doplnený o MCP, skills, projekty,
+  multi-agent a updater (`docs/security.md`).
+- Chat kreslí dlhé odpovede po odsekoch z cache pixmáp: p99 latencia event loopu počas streamingu 20 ms → 3 ms.
+- Nové testy: `acceptance.Scenarios` (thinking sa nikdy nezobrazí ani neuloží), `idleMemory`,
+  `streamingKeepsTheLoopResponsive`; CI job pokrytia `core/` ≥ 80 %.
+- Opravy: manifest aktualizácie s poľom nesprávneho typu je chyba, nie pád (nájdené fuzzerom); `getenv` na MSVC;
+  časové testy odolné voči pomalým CI runnerom. ADR-0018.
+
 ### M11 – Balenie, podpisovanie, aktualizácie
 - CPack: MSI (WiX), DMG, `.deb` s pribaleným Qt, AppImage (linuxdeploy); `.desktop`, ikony v hicolor, AppStream.
 - Podpisovanie Authenticode a codesign s hardened runtime pred zabalením, notarizácia DMG; bez secrets sa preskočí.
