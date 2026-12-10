@@ -130,6 +130,7 @@ void ToolExecutor::run(ToolCall call, ToolContext context, bool tainted, Done do
     return;
   }
   r->call.toolName = r->tool->name();  // the model may use the fs_read spelling
+  r->call.source = r->tool->source();
   running_.insert(r);
   const auto inbox = util::Inbox::of(this);
   pool_.start([this, r, inbox] {
@@ -169,7 +170,10 @@ void ToolExecutor::decide(const std::shared_ptr<Run>& r) {
   q.taskId = r->context.taskId;
   q.tainted = r->tainted;
   r->request = q;
-  const permissions::Verdict v = permissions::decide(policy_, grants_, q);
+  permissions::Verdict v = permissions::decide(policy_, grants_, q);
+  if (p.alwaysAsk && v.decision == Decision::Allow) {
+    v = {Decision::Ask, p.askReason.empty() ? std::string("this tool always asks") : p.askReason};
+  }
   r->decision = std::string(permissions::toString(v.decision));
   r->decisionSource = v.reason;
 
@@ -211,7 +215,8 @@ void ToolExecutor::decide(const std::shared_ptr<Run>& r) {
   prompt.prepared = p;
   prompt.request = q;
   prompt.verdictReason = v.reason;
-  prompt.agentGrantAllowed = !q.agentId.empty() && permissions::canGrantForAgent(p.risk, p.sandboxed);
+  prompt.agentGrantAllowed =
+      !p.alwaysAsk && !q.agentId.empty() && permissions::canGrantForAgent(p.risk, p.sandboxed);
   const auto inbox = util::Inbox::of(this);
   prompter_->ask(prompt,
                  [this, r, inbox](PromptAnswer answer) { inbox.post([this, r, answer] { answered(r, answer); }); });

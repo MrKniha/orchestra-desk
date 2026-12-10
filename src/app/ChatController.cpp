@@ -282,8 +282,8 @@ void ChatController::onToolDone(const core::tools::ToolResult& result, bool stop
   block.toolUseId = use.toolUseId;
   block.isError = !result.ok;
   const auto* tool = registry_->find(use.toolName);
-  block.text = core::tools::wrapAsData("builtin:" + (tool != nullptr ? tool->name() : use.toolName), result.text,
-                                       result.untrusted);
+  block.text = core::tools::wrapAsData(tool != nullptr ? tool->source() + ":" + tool->name() : use.toolName,
+                                       result.text, result.untrusted);
   g.results.push_back(std::move(block));
   g.runningTools = false;
   if (stopAgent) {

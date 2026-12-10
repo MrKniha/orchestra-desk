@@ -102,7 +102,29 @@
         "connectOnProjectOpen": { "type": "boolean" },
         "initializeTimeoutSec": { "type": "integer", "minimum": 1 },
         "toolCallTimeoutSec": { "type": "integer", "minimum": 1 },
-        "maxResponseBytes": { "type": "integer", "minimum": 1024 }
+        "maxResponseBytes": { "type": "integer", "minimum": 1024 },
+        "servers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name"],
+            "properties": {
+              "name": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,32}$" },
+              "transport": { "enum": ["stdio", "http", "sse"] },
+              "command": { "type": "string" },
+              "args": { "type": "array", "items": { "type": "string" } },
+              "env": { "type": "object", "additionalProperties": { "type": "string" }, "description": "values may use ${secret:NAME}" },
+              "url": { "type": "string" },
+              "headers": { "type": "object", "additionalProperties": { "type": "string" }, "description": "values may use ${secret:NAME}" },
+              "trusted": { "type": "boolean" },
+              "enabled": { "type": "boolean" },
+              "network": { "type": "boolean" },
+              "writableWorkspace": { "type": "boolean" },
+              "maxCallsPerMinute": { "type": "integer", "minimum": 1 }
+            }
+          }
+        }
       }
     },
     "providers": {

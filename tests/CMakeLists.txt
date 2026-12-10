@@ -21,7 +21,8 @@ add_executable(od_unit_tests
   unit/AdaptersTest.cpp
   unit/PermissionEngineTest.cpp
   unit/AuditLogTest.cpp
-  unit/ToolSafetyTest.cpp)
+  unit/ToolSafetyTest.cpp
+  unit/JsonRpcTest.cpp)
 target_link_libraries(od_unit_tests PRIVATE od::app od::infra od::core GTest::gtest GTest::gtest_main od::options)
 set_target_properties(od_unit_tests PROPERTIES AUTOMOC OFF)
 gtest_discover_tests(od_unit_tests DISCOVERY_MODE PRE_TEST)
@@ -72,3 +73,15 @@ qt_add_executable(od_chat_flow_tests ui/ChatFlowTest.cpp)
 target_link_libraries(od_chat_flow_tests PRIVATE od::app od::ui Qt6::Test Qt6::Widgets od::options)
 add_test(NAME ui.ChatFlow COMMAND od_chat_flow_tests)
 set_tests_properties(ui.ChatFlow PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+# MCP (spec 8): a dependency-free stdio mock server and an in-process HTTP mock.
+add_executable(od_mock_mcp_server mock_mcp/stdio_main.cpp)
+target_link_libraries(od_mock_mcp_server PRIVATE nlohmann_json::nlohmann_json)
+qt_add_executable(od_mcp_tests
+  integration/McpIntegrationTest.cpp
+  mock_mcp/MockMcpHttpServer.cpp
+  mock_mcp/MockMcpHttpServer.hpp)
+target_link_libraries(od_mcp_tests PRIVATE od::app od::infra od::core Qt6::Network Qt6::Test od::options)
+target_compile_definitions(od_mcp_tests PRIVATE OD_MOCK_MCP_SERVER="$<TARGET_FILE:od_mock_mcp_server>")
+add_dependencies(od_mcp_tests od_mock_mcp_server)
+add_test(NAME integration.Mcp COMMAND od_mcp_tests)

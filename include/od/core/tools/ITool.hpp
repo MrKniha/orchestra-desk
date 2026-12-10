@@ -36,12 +36,20 @@ struct PreparedCall {
   std::string summary;                                // one line for the timeline and the dialog
   nlohmann::json preview = nlohmann::json::object();  // diff, file list, exact command, URL (spec 5.10.2)
   bool sandboxed = false;                             // execute runs in the OS sandbox
+  // Ask even when a rule or grant allows (untrusted MCP servers, a tool whose description changed).
+  bool alwaysAsk = false;
+  std::string askReason;
 };
 
 class ITool {
  public:
   virtual ~ITool() = default;
   [[nodiscard]] virtual std::string name() const = 0;  // e.g. fs.write
+  [[nodiscard]] virtual std::string source() const { return "builtin"; }  // builtin, mcp:<server>, skill:<name>
+  // Name offered to the model: [a-zA-Z0-9_-], at most 64 characters.
+  [[nodiscard]] virtual std::string modelName() const;
+  // False while the tool cannot be used (its MCP server is disconnected); it is then not offered to models.
+  [[nodiscard]] virtual bool offered() const { return true; }
   [[nodiscard]] virtual std::string description() const = 0;
   [[nodiscard]] virtual nlohmann::json inputSchema() const = 0;
   // Validates arguments and resolves targets. Read-only; may run on a worker thread.
@@ -57,6 +65,7 @@ class ITool {
 class ToolRegistry {
  public:
   void add(std::unique_ptr<ITool> tool);
+  // Accepts "source:name", the plain name (builtin first) or the model's spelling.
   [[nodiscard]] ITool* find(const std::string& nameOrModelName) const;
   [[nodiscard]] std::vector<providers::ToolDefinition> definitions() const;
 

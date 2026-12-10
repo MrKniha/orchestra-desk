@@ -55,6 +55,9 @@ class ISandbox {
 // sandbox (spec 11.3); every such run is audited.
 [[nodiscard]] std::unique_ptr<ISandbox> makeUnconfined();
 
+// Absolute paths as they are; "./x" or "dir/x" relative to `workspace`; a bare name via PATH. Empty if not found.
+[[nodiscard]] std::filesystem::path resolveProgram(const std::string& program, const std::filesystem::path& workspace);
+
 // Environment for confined processes: a small allowlist plus `extra`, never the app's secrets (spec 11.3).
 [[nodiscard]] std::map<std::string, std::string> filteredEnvironment(const std::map<std::string, std::string>& extra);
 

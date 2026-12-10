@@ -25,6 +25,10 @@ add_library(od_core STATIC
   ${PROJECT_SOURCE_DIR}/include/od/core/tools/ToolExecutor.hpp
   core/tools/ToolExecutor.cpp
   core/permissions/Permission.cpp
+  core/mcp/JsonRpc.cpp
+  ${PROJECT_SOURCE_DIR}/include/od/core/mcp/McpConnection.hpp
+  core/mcp/McpConnection.cpp
+  core/mcp/McpTools.cpp
   core/audit/Audit.cpp)
 add_library(od::core ALIAS od_core)
 target_include_directories(od_core PUBLIC
@@ -51,7 +55,8 @@ add_library(od_infra STATIC
   infra/net/HttpClient.cpp
   infra/providers/Adapters.cpp
   infra/providers/HttpModelProvider.cpp
-  infra/tools/BuiltinTools.cpp)
+  infra/tools/BuiltinTools.cpp
+  infra/mcp/McpTransports.cpp)
 add_library(od::infra ALIAS od_infra)
 target_sources(od_infra PRIVATE infra/sandbox/Sandbox.cpp)
 if(WIN32)
@@ -101,7 +106,8 @@ add_library(od_app STATIC
   app/ChatModels.cpp
   app/ChatController.cpp
   app/Shell.cpp
-  app/ProviderService.cpp)
+  app/ProviderService.cpp
+  app/McpManager.cpp)
 add_library(od::app ALIAS od_app)
 target_include_directories(od_app PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/app)
 target_link_libraries(od_app PUBLIC od::core od::infra od::ui Qt6::Widgets PRIVATE od::options)
