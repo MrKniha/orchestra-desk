@@ -1,17 +1,20 @@
 #include <filesystem>
 #include <fstream>
 
+#include <QLabel>
 #include <QLineEdit>
 #include <QListView>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QSignalSpy>
+#include <QTableWidget>
 #include <QTest>
 
 #include "od/core/providers/MockProvider.hpp"
 #include "od/ui/SettingsDialog.hpp"
 #include "od/ui/activity/ActivityPanel.hpp"
 #include "od/ui/chat/Composer.hpp"
+#include "od/ui/mcp/McpPanel.hpp"
 #include "od/ui/permissions/PermissionDialog.hpp"
 
 #include "ActivityModel.hpp"
@@ -349,6 +352,50 @@ class ChatFlowTest : public QObject {
     panel.filter()->setType(QString());
     panel.filter()->setText(QStringLiteral("event 44"));
     QCOMPARE(panel.filter()->rowCount(), 11);  // 44, 440..449
+  }
+
+  void mcpDialogShowsExactCommandAndPanelWarnsOnChanges() {
+    od::ui::McpServerDialog dialog;
+    QVERIFY(!dialog.addButton()->isEnabled());
+    dialog.setDraft({"files", "stdio", "npx", {"-y", "server-filesystem", "my dir"}, {}, false});
+    QVERIFY(dialog.addButton()->isEnabled());
+    QVERIFY(dialog.warning()->text().contains(QStringLiteral("npx -y server-filesystem my dir")));
+    QVERIFY(!dialog.addButton()->isDefault());
+    const auto d = dialog.draft();
+    QCOMPARE(d.args, QStringList({"-y", "server-filesystem", "my dir"}));
+    dialog.setDraft({"bad name!", "http", {}, {}, "https://example.com/mcp", false});
+    QVERIFY(!dialog.addButton()->isEnabled());
+    dialog.setDraft({"web", "http", {}, {}, "https://example.com/mcp", false});
+    QVERIFY(dialog.addButton()->isEnabled());
+    QVERIFY(dialog.warning()->text().contains(QStringLiteral("https://example.com/mcp")));
+
+    od::ui::McpPanel panel;
+    od::ui::McpServerRow row;
+    row.name = "web";
+    row.state = "connected";
+    row.command = "https://example.com/mcp";
+    row.tools = 3;
+    row.changedTools = {"echo"};
+    panel.setServers({row});
+    QCOMPARE(panel.serverTable()->rowCount(), 1);
+    QVERIFY(panel.serverTable()->item(0, 2)->text().contains(QStringLiteral("untrusted")));
+    panel.serverTable()->selectRow(0);
+    QVERIFY(!panel.changeWarning()->isHidden());
+    QVERIFY(panel.changeWarning()->text().contains(QStringLiteral("echo")));
+    QSignalSpy approve(&panel, &od::ui::McpPanel::approveRequested);
+    panel.approveButton()->click();
+    QCOMPARE(approve.count(), 1);
+    QCOMPARE(approve.at(0).at(0).toString(), QStringLiteral("web"));
+
+    panel.setLog("web", {{1, true, "request", "tools/list", R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})", {}},
+                         {2, false, "response", "tools/list", R"({"jsonrpc":"2.0","id":1,"result":{}})", 12},
+                         {3, true, "request", "tools/call", R"({"jsonrpc":"2.0","id":2,"method":"tools/call"})", {}}});
+    QCOMPARE(panel.logTable()->rowCount(), 3);
+    panel.methodFilter()->setText("call");
+    QVERIFY(panel.logTable()->isRowHidden(0));
+    QVERIFY(!panel.logTable()->isRowHidden(2));
+    panel.logTable()->selectRow(2);
+    QVERIFY(panel.selectedLogJson().contains(QStringLiteral("\"method\": \"tools/call\"")));
   }
 };
 

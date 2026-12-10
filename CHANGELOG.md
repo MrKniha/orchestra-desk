@@ -4,6 +4,18 @@ Formát podľa [Keep a Changelog](https://keepachangelog.com/), verzie podľa [S
 
 ## [Unreleased]
 
+### M5 – MCP klient
+- JSON-RPC 2.0 a `McpConnection`: vyjednanie verzie protokolu, stránkovaný katalóg nástrojov, zdrojov a promptov,
+  `list_changed`, `ping`, `roots/list`, časové limity s `notifications/cancelled`, rate limit, reconnect
+  s backoffom a circuit breakerom.
+- Transporty stdio (v sandboxe), Streamable HTTP (session, SSE odpovede, GET stream) a legacy HTTP+SSE.
+- MCP nástroje v spoločnom `ToolExecutor`-e: nedôveryhodné servery sa pýtajú vždy, zmena popisu nástroja
+  (rug pull) vyžaduje nové schválenie, výsledky sú nedôveryhodné.
+- `McpManager`: servery z `mcp.servers`, tajomstvá `${secret:MENO}` z keychainu, import Claude Desktop,
+  prevádzka v Activity Timeline.
+- Záložka MCP (servery, varovania, log s filtrom), dialóg pridania servera, „MCP x/y“ v stavovom riadku.
+- Mock MCP servery (stdio, HTTP), integračné testy, fuzz cieľ `od_fuzz_jsonrpc`, ADR-0010.
+
 ### M4 – Nástroje, povolenia, audit, sandbox
 - Built-in nástroje `fs.read`, `fs.list`, `fs.write`, `fs.delete`, `process.run`, `net.fetch` a `ToolExecutor`
   (prepare → povolenie → vykonanie na vlastnom vláknovom poole → udalosti a audit).

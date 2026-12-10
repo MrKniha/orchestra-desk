@@ -48,8 +48,6 @@ std::map<std::string, std::string> filteredEnvironment(const std::map<std::strin
   return env;
 }
 
-namespace {
-
 fs::path resolveProgram(const std::string& program, const fs::path& workspace) {
   const fs::path p(std::u8string_view(reinterpret_cast<const char8_t*>(program.data()), program.size()));
   if (p.is_absolute()) {
@@ -61,6 +59,8 @@ fs::path resolveProgram(const std::string& program, const fs::path& workspace) {
   const QString found = QStandardPaths::findExecutable(QString::fromStdString(program));
   return found.isEmpty() ? fs::path() : fs::path(found.toStdU16String());
 }
+
+namespace {
 
 void append(std::string& out, const QByteArray& chunk, std::size_t max, bool& truncated) {
   const std::size_t room = out.size() < max ? max - out.size() : 0;

@@ -10,8 +10,12 @@ std::string modelToolName(const std::string& name) {
   return out;
 }
 
+std::string ITool::modelName() const {
+  return modelToolName(name());
+}
+
 void ToolRegistry::add(std::unique_ptr<ITool> tool) {
-  const std::string key = tool->name();
+  const std::string key = tool->source() + ":" + tool->name();
   tools_[key] = std::move(tool);
 }
 
@@ -19,8 +23,11 @@ ITool* ToolRegistry::find(const std::string& nameOrModelName) const {
   if (const auto it = tools_.find(nameOrModelName); it != tools_.end()) {
     return it->second.get();
   }
-  for (const auto& [name, tool] : tools_) {
-    if (modelToolName(name) == nameOrModelName) {
+  if (const auto it = tools_.find("builtin:" + nameOrModelName); it != tools_.end()) {
+    return it->second.get();
+  }
+  for (const auto& [key, tool] : tools_) {
+    if (tool->name() == nameOrModelName || tool->modelName() == nameOrModelName) {
       return tool.get();
     }
   }
@@ -29,8 +36,10 @@ ITool* ToolRegistry::find(const std::string& nameOrModelName) const {
 
 std::vector<providers::ToolDefinition> ToolRegistry::definitions() const {
   std::vector<providers::ToolDefinition> out;
-  for (const auto& [name, tool] : tools_) {
-    out.push_back({modelToolName(name), tool->description(), tool->inputSchema()});
+  for (const auto& [key, tool] : tools_) {
+    if (tool->offered()) {
+      out.push_back({tool->modelName(), tool->description(), tool->inputSchema()});
+    }
   }
   return out;
 }

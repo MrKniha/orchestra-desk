@@ -20,6 +20,8 @@
 #include "od/infra/net/HttpClient.hpp"
 #include "od/infra/sandbox/Sandbox.hpp"
 
+#include "McpManager.hpp"
+
 namespace od::app {
 
 struct AppOptions {
@@ -67,6 +69,9 @@ class AppContext {
   [[nodiscard]] core::tools::ToolExecutor& toolExecutor() noexcept { return *toolExecutor_; }
   [[nodiscard]] const core::tools::ToolContext& toolContext() const noexcept { return toolContext_; }
   [[nodiscard]] const infra::sandbox::ISandbox& sandbox() const noexcept { return *sandbox_; }
+  // MCP servers (M5). Not connected until startMcp() (the shell calls it; --safe-mode skips it).
+  [[nodiscard]] McpManager& mcp() noexcept { return *mcp_; }
+  void startMcp();
   // Re-reads security.* from the config (after the settings dialog saved).
   void applySecurityConfig();
   // Spec 11.5: stops running tools, denies pending prompts, cancels model streams, and logs it (event + audit).
@@ -93,6 +98,7 @@ class AppContext {
   std::unique_ptr<core::tools::ToolRegistry> tools_;
   std::unique_ptr<core::tools::ToolExecutor> toolExecutor_;  // before the bus and writer it uses: dies first
   core::tools::ToolContext toolContext_;
+  std::unique_ptr<McpManager> mcp_;            // dies before the executor: ends MCP calls that tools wait for
   std::atomic<bool> allowUnsandboxed_{false};  // read by tools on worker threads
 };
 

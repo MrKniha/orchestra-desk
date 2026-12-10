@@ -2,6 +2,8 @@
 
 #include <memory>
 
+#include <nlohmann/json_fwd.hpp>
+
 #include <QObject>
 
 namespace od::ui {
@@ -35,6 +37,11 @@ class Shell final : public QObject {
 
  private:
   void persistConfig(const char* pointer, const QString& value);
+  void saveConfig();
+  void wireMcp();
+  void refreshMcpServers();
+  void refreshMcpLog();
+  void setMcpServers(const nlohmann::json& servers);
   void applyProvider();
 
   AppContext& context_;
