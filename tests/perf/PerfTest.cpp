@@ -60,17 +60,15 @@ qint64 budget(qint64 specMs) {
   return specMs * f;
 }
 
-std::int64_t residentBytes() {
 #if defined(__linux__)
+std::int64_t residentBytes() {
   std::ifstream statm("/proc/self/statm");
   std::int64_t pages = 0;
   std::int64_t resident = 0;
   statm >> pages >> resident;
   return resident * 4096;
-#else
-  return -1;
-#endif
 }
+#endif
 
 template <typename Pred>
 bool waitFor(Pred pred, int ms = 20000) {
