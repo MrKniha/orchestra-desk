@@ -1,6 +1,8 @@
 // Updater rules (spec 14.5, acceptance 32): SemVer order, manifest validation, Ed25519 envelope, downgrade protection.
 #include <stdexcept>
 
+#include <nlohmann/json.hpp>
+
 #include <gtest/gtest.h>
 
 #include "od/core/update/Update.hpp"
@@ -64,6 +66,12 @@ TEST(Update, ManifestRejectsUnsafeContent) {
   EXPECT_THROW((void)parseManifest(manifestJson("1.0.0", "stable", "2.0.0")), std::runtime_error);
   EXPECT_THROW((void)parseManifest("{\"schema\":2}"), std::runtime_error);
   EXPECT_THROW((void)parseManifest("not json"), std::runtime_error);
+  // Fields of the wrong type are manifest errors too (found by od_fuzz_update_manifest).
+  EXPECT_THROW((void)parseManifest("{\"schema\":\"1\"}"), std::runtime_error);
+  EXPECT_THROW((void)parseManifest("{\"schema\":1,\"channel\":7}"), std::runtime_error);
+  auto wrongUrl = nlohmann::json::parse(manifestJson("1.0.0"));
+  wrongUrl["packages"]["windows-x64"]["url"] = 5;
+  EXPECT_THROW((void)parseManifest(wrongUrl.dump()), std::runtime_error);
 }
 
 TEST(Update, NeverOffersADowngradeOrTheSameVersion) {

@@ -58,6 +58,18 @@ Version requireVersion(const json& j, const char* key) {
   return *v;
 }
 
+// Like json::value, but a field of the wrong type is a manifest error, not a json::type_error.
+template <typename T>
+T optionalField(const json& j, const char* key, T fallback) {
+  const auto it = j.find(key);
+  if (it == j.end()) return fallback;
+  try {
+    return it->get<T>();
+  } catch (const json::exception&) {
+    throw std::runtime_error(std::string("manifest: bad type for ") + key);
+  }
+}
+
 bool isHttps(std::string_view url) {
   return url.substr(0, 8) == "https://" && url.size() > 8;
 }
@@ -172,11 +184,11 @@ Manifest parseManifest(std::string_view text) {
   } catch (const json::exception&) {
     throw std::runtime_error("manifest: not JSON");
   }
-  if (!j.is_object() || j.value("schema", 0) != 1) {
+  if (!j.is_object() || !j.contains("schema") || !j["schema"].is_number_integer() || j["schema"].get<int>() != 1) {
     throw std::runtime_error("manifest: unsupported schema");
   }
   Manifest m;
-  const auto channel = channelFromString(j.value("channel", std::string()));
+  const auto channel = channelFromString(optionalField(j, "channel", std::string()));
   if (!channel) {
     throw std::runtime_error("manifest: unknown channel");
   }
@@ -186,7 +198,7 @@ Manifest parseManifest(std::string_view text) {
   if (m.version < m.minimumVersion) {
     throw std::runtime_error("manifest: minimumVersion above version");
   }
-  m.released = j.value("released", std::string());
+  m.released = optionalField(j, "released", std::string());
   if (const auto it = j.find("notes"); it != j.end()) {
     if (it->is_string()) {
       m.notes["en"] = it->get<std::string>();
@@ -209,9 +221,9 @@ Manifest parseManifest(std::string_view text) {
       throw std::runtime_error("manifest: bad package " + platform);
     }
     Package pkg;
-    pkg.url = p.value("url", std::string());
-    pkg.sha256 = p.value("sha256", std::string());
-    pkg.size = p.value("size", std::uint64_t{0});
+    pkg.url = optionalField(p, "url", std::string());
+    pkg.sha256 = optionalField(p, "sha256", std::string());
+    pkg.size = optionalField(p, "size", std::uint64_t{0});
     if (!isHttps(pkg.url)) {
       throw std::runtime_error("manifest: package URL must use https: " + platform);
     }

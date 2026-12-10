@@ -1,5 +1,8 @@
 // M11 UI: translations, first-run onboarding, settings for language/updates, the update dialog, safe mode.
 #include <filesystem>
+#include <fstream>
+
+#include <nlohmann/json.hpp>
 
 #include <QApplication>
 #include <QCheckBox>
@@ -150,8 +153,13 @@ class ReleaseTest : public QObject {
       }
       QVERIFY(ctx->config().get<bool>("/general/onboarded"));
       QCOMPARE(ctx->config().get<std::string>("/general/language"), std::string("en"));
-      QVERIFY(waitFor([&] { return std::filesystem::exists(base_ / "config" / "config.json"); }));
-      QTest::qWait(200);  // the save runs on a pool thread
+      // The save runs on a pool thread: wait until the file on disk holds the new state.
+      QVERIFY(waitFor([&] {
+        std::ifstream in(base_ / "config" / "config.json");
+        const auto saved = nlohmann::json::parse(in, nullptr, false);
+        return saved.is_object() && saved.contains("general") && saved["general"].is_object() &&
+               saved["general"].value("onboarded", false);
+      }));
     }
     auto ctx = context(true);
     QVERIFY(ctx->config().get<bool>("/general/onboarded"));
