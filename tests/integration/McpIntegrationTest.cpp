@@ -6,7 +6,6 @@
 #include <QSignalSpy>
 #include <QTest>
 
-#include "McpManager.hpp"
 #include "od/core/events/EventBus.hpp"
 #include "od/core/mcp/McpConnection.hpp"
 #include "od/core/tools/ToolExecutor.hpp"
@@ -16,6 +15,7 @@
 #include "od/infra/sandbox/Sandbox.hpp"
 
 #include "../mock_mcp/MockMcpHttpServer.hpp"
+#include "McpManager.hpp"
 
 namespace fs = std::filesystem;
 using namespace od::core::mcp;
@@ -112,8 +112,8 @@ class McpIntegrationTest : public QObject {
     if (!sandboxUsable()) {
       QSKIP("platform sandbox not available");
     }
-    McpConnection c(stdioConfig({"--noise"}), od::infra::mcp::transportFactory(stdioConfig({"--noise"}), *sandbox_, *http_),
-                    {});
+    McpConnection c(stdioConfig({"--noise"}),
+                    od::infra::mcp::transportFactory(stdioConfig({"--noise"}), *sandbox_, *http_), {});
     std::vector<std::string> logs;
     c.setLogSink([&](const std::string& l) { logs.push_back(l); });
     c.connectToServer();
@@ -268,10 +268,11 @@ class McpIntegrationTest : public QObject {
     };
 
     // Untrusted: even a read-only tool asks; denied means the server never sees the call.
-    manager.configure({{"servers", json::array({{{"name", "web"}, {"transport", "http"}, {"url", server.url().toStdString()}}})}},
-                      true);
-    QVERIFY(QTest::qWaitFor([&] { return registry.find("mcp__web__echo") && registry.find("mcp__web__echo")->offered(); },
-                            15000));
+    manager.configure(
+        {{"servers", json::array({{{"name", "web"}, {"transport", "http"}, {"url", server.url().toStdString()}}})}},
+        true);
+    QVERIFY(QTest::qWaitFor(
+        [&] { return registry.find("mcp__web__echo") && registry.find("mcp__web__echo")->offered(); }, 15000));
     const auto defs = registry.definitions();
     QVERIFY(std::any_of(defs.begin(), defs.end(), [](const auto& d) {
       return d.name == "mcp__web__echo" && d.description.find("untrusted") != std::string::npos;
@@ -295,11 +296,11 @@ class McpIntegrationTest : public QObject {
     }));
 
     // Trusted: annotations count (read-only), and a task grant holds.
-    manager.configure({{"servers", json::array({{{"name", "web"},
-                                                  {"transport", "http"},
-                                                  {"url", server.url().toStdString()},
-                                                  {"trusted", true}}})}},
-                      true);
+    manager.configure(
+        {{"servers",
+          json::array(
+              {{{"name", "web"}, {"transport", "http"}, {"url", server.url().toStdString()}, {"trusted", true}}})}},
+        true);
     QVERIFY(QTest::qWaitFor([&] { return manager.connectedCount() == 1; }, 15000));
     QVERIFY(QTest::qWaitFor([&] { return registry.find("mcp__web__echo")->offered(); }, 5000));
     prompter.prompts.clear();
@@ -329,10 +330,11 @@ class McpIntegrationTest : public QObject {
   }
 
   void importsClaudeDesktopConfig() {
-    const json doc = {{"mcpServers",
-                       {{"files", {{"command", "npx"}, {"args", {"-y", "@modelcontextprotocol/server-filesystem", "/tmp"}}}},
-                        {"remote api", {{"url", "https://example.com/mcp"}, {"headers", {{"Authorization", "Bearer x"}}}}},
-                        {"broken", json::object()}}}};
+    const json doc = {
+        {"mcpServers",
+         {{"files", {{"command", "npx"}, {"args", {"-y", "@modelcontextprotocol/server-filesystem", "/tmp"}}}},
+          {"remote api", {{"url", "https://example.com/mcp"}, {"headers", {{"Authorization", "Bearer x"}}}}},
+          {"broken", json::object()}}}};
     std::vector<std::string> problems;
     const auto out = od::app::McpManager::importClaudeDesktop(doc, problems);
     QCOMPARE(out.size(), std::size_t{2});

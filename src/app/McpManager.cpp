@@ -58,7 +58,9 @@ McpManager::McpManager(Deps deps, QObject* parent) : QObject(parent), deps_(std:
   }
 }
 
-McpManager::~McpManager() { disconnectAll(); }
+McpManager::~McpManager() {
+  disconnectAll();
+}
 
 std::optional<McpServerConfig> McpManager::parseServer(const json& j, const json& defaults, std::string& error) {
   if (!j.is_object()) {
@@ -119,8 +121,8 @@ json McpManager::importClaudeDesktop(const json& doc, std::vector<std::string>& 
   for (const auto& [rawName, s] : servers.items()) {
     std::string name;
     for (const char ch : rawName) {
-      const bool ok = (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '_' ||
-                      ch == '-';
+      const bool ok =
+          (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '_' || ch == '-';
       name += ok ? ch : '-';
     }
     name = name.substr(0, 32);
@@ -257,8 +259,7 @@ void McpManager::start(Server& s) {
     }
     srv.connection.reset();
     auto factory = self->deps_.factoryFor ? self->deps_.factoryFor(resolved) : core::mcp::TransportFactory();
-    srv.connection =
-        std::make_unique<McpConnection>(resolved, std::move(factory), self->deps_.connectionOptions);
+    srv.connection = std::make_unique<McpConnection>(resolved, std::move(factory), self->deps_.connectionOptions);
     auto* conn = srv.connection.get();
     conn->setRoots(self->roots_);
     conn->setTrafficSink([self, name](const core::mcp::McpTraffic& t) {
@@ -302,8 +303,8 @@ void McpManager::onCatalog(Server& s) {
       auto& state = toolStates_[key];
       if (!state) {
         state = std::make_shared<core::mcp::McpToolState>();
-        deps_.tools->add(std::make_unique<core::mcp::McpToolAdapter>(
-            name, tool.name, state, core::util::Inbox::of(this)));
+        deps_.tools->add(
+            std::make_unique<core::mcp::McpToolAdapter>(name, tool.name, state, core::util::Inbox::of(this)));
       }
       const auto fp = tool.fingerprint();
       // First sight: the user added this server and saw its command, so its tools start approved.
@@ -372,10 +373,10 @@ void McpManager::onTraffic(Server& s, const core::mcp::McpTraffic& t) {
   }
   core::events::ActivityEvent ev;
   ev.projectId = "global";
-  ev.type = t.kind == "notification"                          ? core::events::EventType::McpNotification
-            : (t.kind == "request" && t.outgoing)              ? core::events::EventType::McpRequest
-            : (t.kind == "request")                            ? core::events::EventType::McpNotification
-                                                               : core::events::EventType::McpResponse;
+  ev.type = t.kind == "notification"              ? core::events::EventType::McpNotification
+            : (t.kind == "request" && t.outgoing) ? core::events::EventType::McpRequest
+            : (t.kind == "request")               ? core::events::EventType::McpNotification
+                                                  : core::events::EventType::McpResponse;
   ev.status = t.kind == "error" ? core::events::EventStatus::Error : core::events::EventStatus::Ok;
   ev.summary = s.config.name + (t.outgoing ? " ← " : " → ") + (t.method.empty() ? t.kind : t.method);
   auto text = t.message.dump(-1, ' ', false, json::error_handler_t::replace);

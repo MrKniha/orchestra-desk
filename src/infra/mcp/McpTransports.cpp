@@ -218,54 +218,54 @@ class HttpBase : public IMcpTransport {
     }
     req.followRedirects = false;
     auto* http = &http_;
-    http_.schedule(std::chrono::milliseconds(0), [http, req = std::move(req), gui, alive, maxBytes,
-                                                  onEvent = std::move(onEvent), done = std::move(done),
-                                                  started = std::move(started)]() mutable {
-      struct State {
-        Reply reply;
-        bool sse = false;
-        net::SseParser parser;
-        explicit State(std::size_t max) : parser(max) {}
-      };
-      auto st = std::make_shared<State>(maxBytes);
-      net::HttpCallbacks cb;
-      cb.onResponse = [st](int status, const std::map<std::string, std::string>& headers) {
-        st->reply.status = status;
-        st->reply.headers = headers;
-        const auto it = headers.find("content-type");
-        st->sse = it != headers.end() && it->second.find("text/event-stream") != std::string::npos;
-      };
-      cb.onData = [st, gui, alive, onEvent, maxBytes](const QByteArray& chunk) {
-        if (st->sse && st->reply.status / 100 == 2) {
-          st->parser.feed(std::string_view(chunk.constData(), static_cast<std::size_t>(chunk.size())),
-                          [&](net::SseEvent&& e) {
-                            gui.post([alive, onEvent, e = std::move(e)]() mutable {
-                              if (*alive && onEvent) {
-                                onEvent(std::move(e));
-                              }
-                            });
-                          });
-        } else if (st->reply.body.size() < maxBytes) {
-          st->reply.body.append(chunk.constData(), static_cast<std::size_t>(chunk.size()));
-        }
-      };
-      cb.onFinished = [st, gui, alive, done](const net::HttpError& error) {
-        st->reply.error = error;
-        gui.post([alive, done, reply = std::move(st->reply)]() mutable {
-          if (*alive && done) {
-            done(std::move(reply));
-          }
-        });
-      };
-      const auto id = http->start(std::move(req), std::move(cb));
-      if (started) {
-        gui.post([alive, started, id] {
-          if (*alive) {
-            started(id);
-          }
-        });
-      }
-    });
+    http_.schedule(std::chrono::milliseconds(0),
+                   [http, req = std::move(req), gui, alive, maxBytes, onEvent = std::move(onEvent),
+                    done = std::move(done), started = std::move(started)]() mutable {
+                     struct State {
+                       Reply reply;
+                       bool sse = false;
+                       net::SseParser parser;
+                       explicit State(std::size_t max) : parser(max) {}
+                     };
+                     auto st = std::make_shared<State>(maxBytes);
+                     net::HttpCallbacks cb;
+                     cb.onResponse = [st](int status, const std::map<std::string, std::string>& headers) {
+                       st->reply.status = status;
+                       st->reply.headers = headers;
+                       const auto it = headers.find("content-type");
+                       st->sse = it != headers.end() && it->second.find("text/event-stream") != std::string::npos;
+                     };
+                     cb.onData = [st, gui, alive, onEvent, maxBytes](const QByteArray& chunk) {
+                       if (st->sse && st->reply.status / 100 == 2) {
+                         st->parser.feed(std::string_view(chunk.constData(), static_cast<std::size_t>(chunk.size())),
+                                         [&](net::SseEvent&& e) {
+                                           gui.post([alive, onEvent, e = std::move(e)]() mutable {
+                                             if (*alive && onEvent) {
+                                               onEvent(std::move(e));
+                                             }
+                                           });
+                                         });
+                       } else if (st->reply.body.size() < maxBytes) {
+                         st->reply.body.append(chunk.constData(), static_cast<std::size_t>(chunk.size()));
+                       }
+                     };
+                     cb.onFinished = [st, gui, alive, done](const net::HttpError& error) {
+                       st->reply.error = error;
+                       gui.post([alive, done, reply = std::move(st->reply)]() mutable {
+                         if (*alive && done) {
+                           done(std::move(reply));
+                         }
+                       });
+                     };
+                     const auto id = http->start(std::move(req), std::move(cb));
+                     if (started) {
+                       gui.post([alive, started, id] {
+                         if (*alive) {
+                           started(id);
+                         }
+                       });
+                     }
+                   });
   }
 
   void abortRequest(net::HttpRequestId id) {
@@ -506,8 +506,9 @@ class SseTransport final : public HttpBase {
         },
         [this](Reply r) {
           stream_ = 0;
-          fail(r.error.kind != net::HttpError::Kind::None ? r.error.message
-                                                          : "event stream ended (HTTP " + std::to_string(r.status) + ")");
+          fail(r.error.kind != net::HttpError::Kind::None
+                   ? r.error.message
+                   : "event stream ended (HTTP " + std::to_string(r.status) + ")");
         },
         [this](net::HttpRequestId id) {
           if (closed_) {
@@ -530,8 +531,8 @@ class SseTransport final : public HttpBase {
     req.transferTimeout = config_.callTimeout;
     startRequest(std::move(req), {}, [this, message](Reply r) {
       if (!closed_ && (r.error.kind != net::HttpError::Kind::None || r.status / 100 != 2)) {
-        failRequest(message, "POST failed: " + (r.error.message.empty() ? "HTTP " + std::to_string(r.status)
-                                                                        : r.error.message));
+        failRequest(message,
+                    "POST failed: " + (r.error.message.empty() ? "HTTP " + std::to_string(r.status) : r.error.message));
       }
     });
   }

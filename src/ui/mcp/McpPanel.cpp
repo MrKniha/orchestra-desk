@@ -34,7 +34,8 @@ McpServerDialog::McpServerDialog(QWidget* parent) : QDialog(parent) {
   transport_->addItem(tr("Remote (Streamable HTTP)"), QStringLiteral("http"));
   transport_->addItem(tr("Remote (legacy HTTP+SSE)"), QStringLiteral("sse"));
   target_ = new QLineEdit(this);
-  trusted_ = new QCheckBox(tr("Trust this server (its tool hints may lower the risk; calls still follow your rules)"), this);
+  trusted_ =
+      new QCheckBox(tr("Trust this server (its tool hints may lower the risk; calls still follow your rules)"), this);
   warning_ = new QLabel(this);
   warning_->setWordWrap(true);
   warning_->setTextInteractionFlags(Qt::TextSelectableByMouse);
@@ -177,8 +178,8 @@ McpPanel::McpPanel(QWidget* parent) : QWidget(parent) {
   servers_ = new QTableWidget(0, 5, top);
   servers_->setObjectName(QStringLiteral("McpServers"));
   servers_->setAccessibleName(tr("MCP servers"));
-  servers_->setHorizontalHeaderLabels({tr("Server"), tr("State"), tr("Trust"), tr("Tools / resources / prompts"),
-                                       tr("Command or URL")});
+  servers_->setHorizontalHeaderLabels(
+      {tr("Server"), tr("State"), tr("Trust"), tr("Tools / resources / prompts"), tr("Command or URL")});
   servers_->horizontalHeader()->setStretchLastSection(true);
   servers_->verticalHeader()->hide();
   servers_->setSelectionBehavior(QAbstractItemView::SelectRows);
@@ -238,8 +239,8 @@ McpPanel::McpPanel(QWidget* parent) : QWidget(parent) {
     }
   });
   connect(import, &QPushButton::clicked, this, [this] {
-    const auto file = QFileDialog::getOpenFileName(this, tr("Import Claude Desktop config"), {},
-                                                   tr("JSON files (*.json)"));
+    const auto file =
+        QFileDialog::getOpenFileName(this, tr("Import Claude Desktop config"), {}, tr("JSON files (*.json)"));
     if (!file.isEmpty()) {
       emit importRequested(file);
     }
@@ -299,8 +300,8 @@ void McpPanel::setLog(const QString& server, const QList<McpLogRow>& rows) {
   for (const auto& e : rows) {
     log_->setItem(r, 0, item(QDateTime::fromMSecsSinceEpoch(e.timeMs).toString(QStringLiteral("HH:mm:ss.zzz"))));
     const QString dir = e.kind == QLatin1String("stderr") ? QStringLiteral("stderr")
-                        : e.outgoing                       ? QStringLiteral("→ ") + e.kind
-                                                           : QStringLiteral("← ") + e.kind;
+                        : e.outgoing                      ? QStringLiteral("→ ") + e.kind
+                                                          : QStringLiteral("← ") + e.kind;
     log_->setItem(r, 1, item(dir));
     log_->setItem(r, 2, item(e.method));
     log_->setItem(r, 3, item(e.latencyMs ? QStringLiteral("%1 ms").arg(*e.latencyMs) : QString()));
@@ -321,7 +322,9 @@ QString McpPanel::selectedServer() const {
   return servers_->item(rows.front().row(), 0)->text();
 }
 
-QString McpPanel::logServer() const { return logServer_->currentText(); }
+QString McpPanel::logServer() const {
+  return logServer_->currentText();
+}
 
 QString McpPanel::selectedLogJson() const {
   const auto rows = log_->selectionModel()->selectedRows();

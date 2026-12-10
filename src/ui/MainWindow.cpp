@@ -13,10 +13,10 @@
 
 #include "od/ui/Sidebar.hpp"
 #include "od/ui/activity/ActivityPanel.hpp"
-#include "od/ui/mcp/McpPanel.hpp"
 #include "od/ui/chat/ChatView.hpp"
 #include "od/ui/chat/Composer.hpp"
 #include "od/ui/mascot/Mascot.hpp"
+#include "od/ui/mcp/McpPanel.hpp"
 
 namespace od::ui {
 namespace {

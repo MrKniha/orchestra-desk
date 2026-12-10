@@ -215,8 +215,7 @@ void ToolExecutor::decide(const std::shared_ptr<Run>& r) {
   prompt.prepared = p;
   prompt.request = q;
   prompt.verdictReason = v.reason;
-  prompt.agentGrantAllowed =
-      !p.alwaysAsk && !q.agentId.empty() && permissions::canGrantForAgent(p.risk, p.sandboxed);
+  prompt.agentGrantAllowed = !p.alwaysAsk && !q.agentId.empty() && permissions::canGrantForAgent(p.risk, p.sandboxed);
   const auto inbox = util::Inbox::of(this);
   prompter_->ask(prompt,
                  [this, r, inbox](PromptAnswer answer) { inbox.post([this, r, answer] { answered(r, answer); }); });

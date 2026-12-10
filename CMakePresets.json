@@ -149,7 +149,8 @@
       "targets": [
         "od_fuzz_sse",
         "od_fuzz_ndjson",
-        "od_fuzz_provider_stream"
+        "od_fuzz_provider_stream",
+        "od_fuzz_jsonrpc"
       ]
     }
   ],

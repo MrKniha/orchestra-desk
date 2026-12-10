@@ -11,7 +11,9 @@ namespace {
 
 using nlohmann::json;
 
-std::int64_t nowMs() { return QDateTime::currentMSecsSinceEpoch(); }
+std::int64_t nowMs() {
+  return QDateTime::currentMSecsSinceEpoch();
+}
 
 std::string str(const json& o, const char* key) {
   const auto it = o.find(key);
@@ -32,9 +34,7 @@ std::string McpTool::fingerprint() const {
                      {"inputSchema", inputSchema},
                      {"annotations", annotations}};
   const auto text = seen.dump();
-  return QCryptographicHash::hash(QByteArray::fromStdString(text), QCryptographicHash::Sha256)
-      .toHex()
-      .toStdString();
+  return QCryptographicHash::hash(QByteArray::fromStdString(text), QCryptographicHash::Sha256).toHex().toStdString();
 }
 
 std::string_view toString(McpConnection::State s) noexcept {
@@ -70,7 +70,9 @@ McpConnection::~McpConnection() {
   failAll(rpc::kDisconnected, "connection destroyed");
 }
 
-std::int64_t McpConnection::nowUs() { return QDateTime::currentMSecsSinceEpoch() * 1000; }
+std::int64_t McpConnection::nowUs() {
+  return QDateTime::currentMSecsSinceEpoch() * 1000;
+}
 
 std::string McpConnection::describe() const {
   if (transport_) {
@@ -165,10 +167,9 @@ void McpConnection::disconnectFromServer() {
 }
 
 void McpConnection::onOpened() {
-  const json params = {
-      {"protocolVersion", kProtocolVersions[0]},
-      {"capabilities", {{"roots", {{"listChanged", true}}}}},
-      {"clientInfo", {{"name", "orchestra-desk"}, {"version", "0.1.0"}}}};
+  const json params = {{"protocolVersion", kProtocolVersions[0]},
+                       {"capabilities", {{"roots", {{"listChanged", true}}}}},
+                       {"clientInfo", {{"name", "orchestra-desk"}, {"version", "0.1.0"}}}};
   request(
       "initialize", params,
       [this](const json& result, const McpError& error) {
@@ -222,8 +223,8 @@ void McpConnection::initialized(const json& result) {
   refreshPrompts();
 }
 
-void McpConnection::listAll(const std::string& method, const std::string& key, std::function<void(json)> done,
-                            json acc, std::string cursor) {
+void McpConnection::listAll(const std::string& method, const std::string& key, std::function<void(json)> done, json acc,
+                            std::string cursor) {
   json params = json::object();
   if (!cursor.empty()) {
     params["cursor"] = cursor;
@@ -231,7 +232,7 @@ void McpConnection::listAll(const std::string& method, const std::string& key, s
   const auto gen = generation_;
   request(method, params,
           [this, method, key, done = std::move(done), acc = std::move(acc), gen](const json& result,
-                                                                                const McpError& error) mutable {
+                                                                                 const McpError& error) mutable {
             if (gen != generation_) {
               return;
             }
@@ -530,8 +531,8 @@ void McpConnection::scheduleReconnect() {
   if (std::cmp_greater(restartTimes_.size(), options_.maxRestarts)) {
     // Circuit breaker (spec 8.1.5): stop until the user reconnects.
     wanted_ = false;
-    setState(State::Error, lastError_ + " (stopped after " + std::to_string(restartTimes_.size()) +
-                               " failures; reconnect manually)");
+    setState(State::Error,
+             lastError_ + " (stopped after " + std::to_string(restartTimes_.size()) + " failures; reconnect manually)");
     return;
   }
   const auto shift = std::min(reconnectAttempt_, 16);

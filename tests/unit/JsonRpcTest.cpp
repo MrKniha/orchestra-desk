@@ -32,9 +32,9 @@ TEST(JsonRpc, ClassifiesMessages) {
 
 TEST(JsonRpc, RejectsInvalidMessages) {
   EXPECT_EQ(parseFrame("{not json")[0].errorCode, rpc::kParseError);
-  EXPECT_EQ(parseFrame(R"({"id":1,"method":"x"})")[0].kind, Kind::Invalid);                       // no jsonrpc
-  EXPECT_EQ(parseFrame(R"({"jsonrpc":"2.0","id":1,"method":5})")[0].kind, Kind::Invalid);         // method type
-  EXPECT_EQ(parseFrame(R"({"jsonrpc":"2.0","id":1.5,"method":"x"})")[0].kind, Kind::Invalid);     // id type
+  EXPECT_EQ(parseFrame(R"({"id":1,"method":"x"})")[0].kind, Kind::Invalid);                    // no jsonrpc
+  EXPECT_EQ(parseFrame(R"({"jsonrpc":"2.0","id":1,"method":5})")[0].kind, Kind::Invalid);      // method type
+  EXPECT_EQ(parseFrame(R"({"jsonrpc":"2.0","id":1.5,"method":"x"})")[0].kind, Kind::Invalid);  // id type
   EXPECT_EQ(parseFrame(R"({"jsonrpc":"2.0","id":1,"method":"x","params":3})")[0].kind, Kind::Invalid);
   EXPECT_EQ(parseFrame(R"({"jsonrpc":"2.0","id":1,"result":1,"error":{}})")[0].kind, Kind::Invalid);
   EXPECT_EQ(parseFrame(R"({"jsonrpc":"2.0","id":1})")[0].kind, Kind::Invalid);
@@ -80,10 +80,10 @@ TEST(McpTools, FingerprintCoversWhatTheModelSees) {
 }
 
 TEST(McpTools, ResultsAreUntrustedAndBounded) {
-  const json res = {{"content",
-                     json::array({{{"type", "text"}, {"text", "hello"}},
-                                  {{"type", "image"}, {"mimeType", "image/png"}, {"data", "AAAA"}},
-                                  {{"type", "resource"}, {"resource", {{"uri", "file:///a"}, {"text", "body"}}}}})}};
+  const json res = {
+      {"content", json::array({{{"type", "text"}, {"text", "hello"}},
+                               {{"type", "image"}, {"mimeType", "image/png"}, {"data", "AAAA"}},
+                               {{"type", "resource"}, {"resource", {{"uri", "file:///a"}, {"text", "body"}}}}})}};
   auto r = toToolResult(res, 1000);
   EXPECT_TRUE(r.ok);
   EXPECT_TRUE(r.untrusted);

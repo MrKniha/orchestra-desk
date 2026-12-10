@@ -84,7 +84,7 @@ MockMcpHttpServer::MockMcpHttpServer() {
             respond("202 Accepted", {}, {}, {});
             continue;
           }
-          const QByteArray extra = init ? "Mcp-Session-Id: mock-session-1\r\n" : QByteArray();
+          const QByteArray extra = init ? QByteArray("Mcp-Session-Id: mock-session-1\r\n") : QByteArray();
           QByteArray payload;
           QByteArray type;
           if (sseReplies && !init) {
@@ -98,9 +98,8 @@ MockMcpHttpServer::MockMcpHttpServer() {
             payload = QByteArray::fromStdString(reply.out.front().dump());
           }
           if (reply.delayMs > 0) {
-            QTimer::singleShot(reply.delayMs, socket, [respond, type, extra, payload] {
-              respond("200 OK", type, extra, payload);
-            });
+            QTimer::singleShot(reply.delayMs, socket,
+                               [respond, type, extra, payload] { respond("200 OK", type, extra, payload); });
           } else {
             respond("200 OK", type, extra, payload);
           }

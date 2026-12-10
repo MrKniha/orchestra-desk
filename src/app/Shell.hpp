@@ -2,9 +2,9 @@
 
 #include <memory>
 
-#include <QObject>
-
 #include <nlohmann/json_fwd.hpp>
+
+#include <QObject>
 
 namespace od::ui {
 class MainWindow;

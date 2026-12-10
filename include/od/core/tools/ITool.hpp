@@ -44,7 +44,7 @@ struct PreparedCall {
 class ITool {
  public:
   virtual ~ITool() = default;
-  [[nodiscard]] virtual std::string name() const = 0;  // e.g. fs.write
+  [[nodiscard]] virtual std::string name() const = 0;                     // e.g. fs.write
   [[nodiscard]] virtual std::string source() const { return "builtin"; }  // builtin, mcp:<server>, skill:<name>
   // Name offered to the model: [a-zA-Z0-9_-], at most 64 characters.
   [[nodiscard]] virtual std::string modelName() const;

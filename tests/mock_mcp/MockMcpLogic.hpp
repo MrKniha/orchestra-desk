@@ -41,7 +41,8 @@ class MockMcpLogic {
     };
     if (method == "initialize") {
       result({{"protocolVersion", protocolVersion},
-              {"capabilities", {{"tools", {{"listChanged", true}}}, {"resources", json::object()}, {"prompts", json::object()}}},
+              {"capabilities",
+               {{"tools", {{"listChanged", true}}}, {"resources", json::object()}, {"prompts", json::object()}}},
               {"serverInfo", {{"name", "mock-mcp"}, {"version", "1.0"}}}});
     } else if (method == "ping") {
       result(json::object());
@@ -58,7 +59,8 @@ class MockMcpLogic {
       }
       result(res);
     } else if (method == "resources/list") {
-      result({{"resources", json::array({{{"uri", "mock://readme"}, {"name", "readme"}, {"mimeType", "text/plain"}}})}});
+      result(
+          {{"resources", json::array({{{"uri", "mock://readme"}, {"name", "readme"}, {"mimeType", "text/plain"}}})}});
     } else if (method == "resources/templates/list") {
       result({{"resourceTemplates", json::array()}});
     } else if (method == "prompts/list") {
@@ -67,7 +69,8 @@ class MockMcpLogic {
       const auto name = params.value("name", std::string());
       const auto args = params.value("arguments", json::object());
       if (name == "echo") {
-        result({{"content", json::array({{{"type", "text"}, {"text", "echo: " + args.value("text", std::string())}}})}});
+        result(
+            {{"content", json::array({{{"type", "text"}, {"text", "echo: " + args.value("text", std::string())}}})}});
       } else if (name == "slow") {
         r.delayMs = args.value("ms", 1000);
         result({{"content", json::array({{{"type", "text"}, {"text", "slow done"}}})}});

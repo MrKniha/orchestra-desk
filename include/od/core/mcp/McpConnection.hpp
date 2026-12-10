@@ -10,10 +10,10 @@
 #include <string>
 #include <vector>
 
+#include <nlohmann/json.hpp>
+
 #include <QObject>
 #include <QTimer>
-
-#include <nlohmann/json.hpp>
 
 #include "od/core/mcp/JsonRpc.hpp"
 
@@ -31,7 +31,7 @@ struct McpServerConfig {
   std::map<std::string, std::string> env{};
   std::string url{};
   std::map<std::string, std::string> headers{};  // http/sse, e.g. Authorization (resolved secret)
-  std::string workspace{};                        // stdio: working directory inside the sandbox
+  std::string workspace{};                       // stdio: working directory inside the sandbox
   bool writableWorkspace = false;
   bool trusted = false;  // untrusted servers ask on every call
   bool enabled = true;
@@ -192,7 +192,7 @@ class McpConnection final : public QObject {
   std::deque<std::int64_t> callTimes_;     // ms, for the rate limit
   int reconnectAttempt_ = 0;
   QTimer reconnectTimer_;
-  bool wanted_ = false;  // the user wants it connected
+  bool wanted_ = false;           // the user wants it connected
   std::uint64_t generation_ = 0;  // ignores callbacks of a replaced transport
   std::function<void(const McpTraffic&)> trafficSink_;
   std::function<void(const std::string&)> logSink_;

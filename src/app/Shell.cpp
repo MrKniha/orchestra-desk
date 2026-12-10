@@ -6,17 +6,16 @@
 #include <QThreadPool>
 #include <QTimer>
 
-#include "od/core/util/Inbox.hpp"
-
 #include "od/core/providers/Provider.hpp"
+#include "od/core/util/Inbox.hpp"
 #include "od/ui/MainWindow.hpp"
 #include "od/ui/SettingsDialog.hpp"
 #include "od/ui/Sidebar.hpp"
 #include "od/ui/activity/ActivityPanel.hpp"
 #include "od/ui/chat/ChatView.hpp"
 #include "od/ui/chat/Composer.hpp"
-#include "od/ui/mcp/McpPanel.hpp"
 #include "od/ui/mascot/Mascot.hpp"
+#include "od/ui/mcp/McpPanel.hpp"
 #include "od/ui/permissions/PermissionDialog.hpp"
 #include "od/ui/theme/Theme.hpp"
 
@@ -241,8 +240,9 @@ void Shell::wireMcp() {
         auto servers = self->context_.config().effective()["mcp"].value("servers", nlohmann::json::array());
         int added = 0;
         for (const auto& e : imported) {
-          const bool exists = std::any_of(servers.begin(), servers.end(),
-                                          [&](const nlohmann::json& s) { return s.value("name", std::string()) == e.value("name", std::string()); });
+          const bool exists = std::any_of(servers.begin(), servers.end(), [&](const nlohmann::json& s) {
+            return s.value("name", std::string()) == e.value("name", std::string());
+          });
           if (!exists) {
             servers.push_back(e);
             ++added;
@@ -302,8 +302,12 @@ void Shell::refreshMcpLog() {
   const auto server = window_->mcpPanel()->logServer();
   QList<ui::McpLogRow> rows;
   for (const auto& e : context_.mcp().log(server.toStdString())) {
-    rows << ui::McpLogRow{e.timeMs, e.outgoing, QString::fromStdString(e.kind), QString::fromStdString(e.method),
-                          QString::fromStdString(e.text), e.latencyMs};
+    rows << ui::McpLogRow{e.timeMs,
+                          e.outgoing,
+                          QString::fromStdString(e.kind),
+                          QString::fromStdString(e.method),
+                          QString::fromStdString(e.text),
+                          e.latencyMs};
   }
   window_->mcpPanel()->setLog(server, rows);
 }

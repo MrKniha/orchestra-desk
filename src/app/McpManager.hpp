@@ -4,8 +4,8 @@
 #include <filesystem>
 #include <functional>
 #include <map>
-#include <optional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -57,7 +57,8 @@ class McpManager final : public QObject {
   explicit McpManager(Deps deps, QObject* parent = nullptr);
   ~McpManager() override;
 
-  // Replaces the server list from `mcp` config (servers + defaults). Connects enabled servers unless `connect` is false.
+  // Replaces the server list from `mcp` config (servers + defaults). Connects enabled servers unless `connect` is
+  // false.
   void configure(const nlohmann::json& mcpConfig, bool connect);
   void setRoots(std::vector<std::string> roots);
   void setWorkspace(std::string folder) { workspace_ = std::move(folder); }  // for stdio servers started later
@@ -90,7 +91,8 @@ class McpManager final : public QObject {
   void onTraffic(Server& s, const core::mcp::McpTraffic& t);
   void appendLog(Server& s, McpLogEntry e);
   void saveApprovals() const;
-  void resolveSecrets(core::mcp::McpServerConfig config, std::function<void(core::mcp::McpServerConfig, std::string)> done);
+  void resolveSecrets(core::mcp::McpServerConfig config,
+                      std::function<void(core::mcp::McpServerConfig, std::string)> done);
 
   Deps deps_;
   std::map<std::string, std::unique_ptr<Server>> servers_;

@@ -98,7 +98,7 @@ class AppContext {
   std::unique_ptr<core::tools::ToolRegistry> tools_;
   std::unique_ptr<core::tools::ToolExecutor> toolExecutor_;  // before the bus and writer it uses: dies first
   core::tools::ToolContext toolContext_;
-  std::unique_ptr<McpManager> mcp_;  // dies before the executor: ends MCP calls that tools wait for
+  std::unique_ptr<McpManager> mcp_;            // dies before the executor: ends MCP calls that tools wait for
   std::atomic<bool> allowUnsandboxed_{false};  // read by tools on worker threads
 };
 
