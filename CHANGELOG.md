@@ -4,6 +4,16 @@ Formát podľa [Keep a Changelog](https://keepachangelog.com/), verzie podľa [S
 
 ## [Unreleased]
 
+### M6 – Skills
+- Parser `SKILL.md` (yaml-cpp + JSON schéma) so zrozumiteľnými chybami, SemVer rozsahy, kontrola závislostí a cyklov.
+- Import z priečinka, ZIP-u (libzip, zip-slip, limity) a git URL (git CLI bez hookov, pripnutý commit).
+- Knižnica `<dáta>/skills`: verzie vedľa seba, prepínanie a rollback, zapnutie, detekcia zmien mimo aplikácie.
+- Náhľad pred inštaláciou s varovaním pre cudzie skills; dialóg Skills v bočnom paneli.
+- Nástroje `skill.load`, `skill.read_file`, `skill.run_script` (sandbox, prvé spustenie s obsahom skriptu),
+  katalóg skills v systémovom prompte, udalosť `skill_used` a audit.
+- Sandbox: `readOnlyPaths`; politika povolení: `readRoots`.
+- Fuzz cieľ `od_fuzz_skillmd`, ADR-0011.
+
 ### M5 – MCP klient
 - JSON-RPC 2.0 a `McpConnection`: vyjednanie verzie protokolu, stránkovaný katalóg nástrojov, zdrojov a promptov,
   `list_changed`, `ping`, `roots/list`, časové limity s `notifications/cancelled`, rate limit, reconnect

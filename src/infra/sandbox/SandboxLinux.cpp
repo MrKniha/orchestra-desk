@@ -53,6 +53,10 @@ class Bubblewrap final : public ISandbox {
     if (progDir != ws && progDir.rfind(ws + "/", 0) != 0) {
       a.insert(a.end(), {"--ro-bind-try", progDir, progDir});
     }
+    for (const auto& extra : spec.readOnlyPaths) {
+      const std::string dir = extra.string();
+      a.insert(a.end(), {"--ro-bind-try", dir, dir});
+    }
     // Last, so it wins over any parent directory bound above.
     a.insert(a.end(), {spec.writableWorkspace ? "--bind" : "--ro-bind", ws, ws});
     a.insert(a.end(), {"--chdir", ws, "--setenv", "HOME", ws, "--setenv", "TMPDIR", "/tmp", "--"});

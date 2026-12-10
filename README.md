@@ -3,7 +3,7 @@
 Natívna desktopová aplikácia AI asistenta pre Windows, Linux a macOS v **C++20 a Qt 6 Widgets**.
 Projekty, orchestrátor a subagenti, Skills, MCP klient, prísny bezpečnostný model a maskot **Bystrík**.
 
-> Stav: **M5 – MCP klient**. Plán milníkov je v [`docs/architecture.md`](docs/architecture.md),
+> Stav: **M6 – Skills**. Plán milníkov je v [`docs/architecture.md`](docs/architecture.md),
 > priebeh v [`CHANGELOG.md`](CHANGELOG.md) a [`docs/milestones/`](docs/milestones/).
 
 ## Požiadavky
@@ -66,6 +66,13 @@ Pravý panel → záložka **MCP**: pridať server (lokálny program cez stdio a
 konfigurácie Claude Desktop, stav, log JSON-RPC. Servery sú v `mcp.servers` v `config.json`; tajomstvá patria
 do keychainu a v konfigurácii sa na ne odkazuje `${secret:MENO}`. Nedôveryhodný server sa pýta pri každom volaní
 nástroja, zmena popisu nástroja vyžaduje nové schválenie. Podrobnosti v [ADR-0010](docs/adr/0010-mcp-client.md).
+
+## Skills
+
+Bočný panel → **Skills**: import z priečinka, ZIP-u alebo git URL, náhľad pred inštaláciou (obsah, súbory
+s hashmi, oprávnenia, pôvod), verzie a rollback. Model vidí len mená a popisy zapnutých skills a celý návod si
+načíta, keď ho potrebuje. Skripty skills bežia iba v sandboxe a prvé spustenie každého skriptu ukáže jeho obsah.
+Import z git URL potrebuje nainštalovaný `git`. Podrobnosti v [ADR-0011](docs/adr/0011-skills.md).
 
 ## Klávesové skratky
 

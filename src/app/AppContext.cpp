@@ -15,6 +15,7 @@
 #include "od/infra/logging/Redactor.hpp"
 #include "od/infra/mcp/McpTransports.hpp"
 #include "od/infra/providers/HttpModelProvider.hpp"
+#include "od/infra/skills/SkillTools.hpp"
 #include "od/infra/tools/BuiltinTools.hpp"
 
 namespace od::app {
@@ -113,6 +114,36 @@ AppContext::AppContext(AppOptions options)
   infra::tools::registerBuiltinTools(
       *tools_,
       {sandbox_.get(), unconfined_.get(), [flag = &allowUnsandboxed_] { return flag->load(); }, httpClient_.get()});
+  // Skills (spec 7): the library lives in <data>/skills; edits made outside the app are detected at start.
+  skills_ = std::make_unique<infra::skills::SkillStore>(dataDir_ / "skills");
+  for (const auto& name : skills_->verify()) {
+    logger_->warn("skill {} was changed outside the app and needs approval", name);
+  }
+  // --safe-mode: skills stay installed but are not offered to models.
+  if (!options_.safeMode) {
+    infra::skills::registerSkillTools(
+        *tools_,
+        {skills_.get(), sandbox_.get(),
+         [bus = eventBus_.get(), writer = dbWriter_.get(), clock = &clock_](
+             const std::string& skill, const std::string& action, const std::string& detail) {
+           core::events::ActivityEvent ev;
+           ev.projectId = "global";
+           ev.type = core::events::EventType::SkillUsed;
+           ev.status = core::events::EventStatus::Ok;
+           ev.summary = "Skill " + skill + ": " + action;
+           ev.inputJson = nlohmann::json{{"skill", skill}, {"action", action}, {"detail", detail}}.dump();
+           bus->publish(std::move(ev));
+           core::audit::AuditEntry a;
+           a.projectId = "global";
+           a.timeUs = clock->wallTimeUs();
+           a.actor = "assistant";
+           a.action = "skill_" + action;
+           a.target = skill;
+           a.paramsJson = nlohmann::json{{"detail", detail}}.dump();
+           a.result = "ok";
+           writer->post([a = std::move(a)](infra::db::Database& db) { infra::db::AuditRepository::append(db, a); });
+         }});
+  }
   toolExecutor_ = std::make_unique<core::tools::ToolExecutor>(
       *tools_, *eventBus_, clock_,
       [writer = dbWriter_.get()](core::audit::AuditEntry entry) {
@@ -182,6 +213,8 @@ void AppContext::applySecurityConfig() {
 
   core::permissions::Policy policy;
   policy.workspaceRoots = {workspace.generic_string()};
+  // Installed skills may be read (skill.load, skill.read_file), never written by tools.
+  policy.readRoots = {std::filesystem::weakly_canonical(skills_->root(), ec).generic_string()};
   policy.rules = core::permissions::globalRulesFromJson(sec.value("rules", nlohmann::json::array()));
   policy.trustTaintedContext = sec.value("trustTaintedContext", false);
   allowUnsandboxed_ = sec.value("allowUnsandboxedExecution", false);

@@ -3,6 +3,9 @@ od_embed_text(${PROJECT_BINARY_DIR}/generated/od/core/config/EmbeddedConfig.hpp 
   kSchema=${PROJECT_SOURCE_DIR}/resources/config/config.schema.json
   kDefaults=${PROJECT_SOURCE_DIR}/resources/config/config.defaults.json)
 
+od_embed_text(${PROJECT_BINARY_DIR}/generated/od/core/skills/EmbeddedSkillSchema.hpp od::core::skills::embedded
+  kSkillSchema=${PROJECT_SOURCE_DIR}/resources/skills/skill.schema.json)
+
 add_library(od_core STATIC
   ${PROJECT_SOURCE_DIR}/include/od/core/events/EventBus.hpp
   core/events/ActivityEvent.cpp
@@ -29,6 +32,7 @@ add_library(od_core STATIC
   ${PROJECT_SOURCE_DIR}/include/od/core/mcp/McpConnection.hpp
   core/mcp/McpConnection.cpp
   core/mcp/McpTools.cpp
+  core/skills/Skill.cpp
   core/audit/Audit.cpp)
 add_library(od::core ALIAS od_core)
 target_include_directories(od_core PUBLIC
@@ -36,7 +40,7 @@ target_include_directories(od_core PUBLIC
   ${PROJECT_BINARY_DIR}/generated)
 target_link_libraries(od_core
   PUBLIC nlohmann_json::nlohmann_json Qt6::Core
-  PRIVATE ${OD_JSON_SCHEMA_TARGET} od::options)
+  PRIVATE ${OD_JSON_SCHEMA_TARGET} yaml-cpp::yaml-cpp od::options)
 
 # infra: OS, DB, network, logging.
 add_library(od_infra STATIC
@@ -56,7 +60,9 @@ add_library(od_infra STATIC
   infra/providers/Adapters.cpp
   infra/providers/HttpModelProvider.cpp
   infra/tools/BuiltinTools.cpp
-  infra/mcp/McpTransports.cpp)
+  infra/mcp/McpTransports.cpp
+  infra/skills/SkillStore.cpp
+  infra/skills/SkillTools.cpp)
 add_library(od::infra ALIAS od_infra)
 target_sources(od_infra PRIVATE infra/sandbox/Sandbox.cpp)
 if(WIN32)
@@ -72,7 +78,7 @@ else()
 endif()
 target_link_libraries(od_infra
   PUBLIC od::core spdlog::spdlog Qt6::Core Qt6::Network
-  PRIVATE SQLite::SQLite3 ${OD_KEYCHAIN_TARGET} od::options)
+  PRIVATE SQLite::SQLite3 ${OD_KEYCHAIN_TARGET} libzip::zip od::options)
 
 # ui: Qt Widgets.
 add_library(od_ui STATIC
@@ -86,6 +92,7 @@ add_library(od_ui STATIC
   ${PROJECT_SOURCE_DIR}/include/od/ui/permissions/PermissionDialog.hpp
   ${PROJECT_SOURCE_DIR}/include/od/ui/activity/ActivityPanel.hpp
   ${PROJECT_SOURCE_DIR}/include/od/ui/mcp/McpPanel.hpp
+  ${PROJECT_SOURCE_DIR}/include/od/ui/skills/SkillsDialog.hpp
   ui/MainWindow.cpp
   ui/Sidebar.cpp
   ui/SettingsDialog.cpp
@@ -97,7 +104,8 @@ add_library(od_ui STATIC
   ui/chat/Composer.cpp
   ui/permissions/PermissionDialog.cpp
   ui/activity/ActivityPanel.cpp
-  ui/mcp/McpPanel.cpp)
+  ui/mcp/McpPanel.cpp
+  ui/skills/SkillsDialog.cpp)
 add_library(od::ui ALIAS od_ui)
 target_link_libraries(od_ui PUBLIC od::core Qt6::Widgets PRIVATE md4c::md4c od::options)
 

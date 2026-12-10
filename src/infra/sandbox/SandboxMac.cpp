@@ -63,6 +63,9 @@ class SandboxExec final : public ISandbox {
 )";
     profile += "(allow file-read* (subpath " + quoted(ws) + ") (subpath " + quoted(tmp) + ") (subpath " +
                quoted(progDir) + "))\n";
+    for (const auto& extra : spec.readOnlyPaths) {
+      profile += "(allow file-read* (subpath " + quoted(std::filesystem::weakly_canonical(extra).string()) + "))\n";
+    }
     profile += "(allow file-write* (subpath " + quoted(tmp) + ")";
     if (spec.writableWorkspace) {
       profile += " (subpath " + quoted(ws) + ")";

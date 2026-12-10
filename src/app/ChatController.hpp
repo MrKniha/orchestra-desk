@@ -48,6 +48,8 @@ class ChatController final : public QObject {
   void setTools(core::tools::ToolExecutor* executor, const core::tools::ToolRegistry* registry,
                 core::tools::ToolContext context);
   // The conversation saw untrusted tool output, so risky actions always ask (spec 11.2 taint tracking).
+  // Extra system text computed per request (the skills catalog, spec 7.3). GUI thread.
+  void setSystemContext(std::function<std::string()> provider) { systemContext_ = std::move(provider); }
   [[nodiscard]] bool isTainted(const QString& conversationId) const { return tainted_.contains(conversationId); }
   static constexpr int kMaxToolRounds = 25;
 
@@ -124,6 +126,7 @@ class ChatController final : public QObject {
   const core::tools::ToolRegistry* registry_ = nullptr;
   core::tools::ToolContext toolContext_;
   std::set<QString> tainted_;  // shortcut: in memory only; a restart forgets taint, persist it with projects (M7)
+  std::function<std::string()> systemContext_;
 };
 
 }  // namespace od::app

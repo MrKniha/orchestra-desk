@@ -160,14 +160,16 @@ Sidebar::Sidebar(QWidget* parent)
   settingsButton->setToolTip(tr("Settings (Ctrl+,)"));
   connect(settingsButton, &QPushButton::clicked, this, &Sidebar::settingsRequested);
   footer->addWidget(settingsButton);
-  for (const auto& [label, tip] :
-       {std::pair{tr("Skills"), tr("Skills arrive in M6")}, std::pair{tr("MCP"), tr("MCP servers arrive in M5")}}) {
-    auto* b = new QPushButton(label, this);
-    b->setToolTip(tip);
-    b->setAccessibleName(label);
-    b->setEnabled(false);
-    footer->addWidget(b);
-  }
+  auto* skills = new QPushButton(tr("Skills"), this);
+  skills->setAccessibleName(tr("Skills"));
+  skills->setToolTip(tr("Installed skills, imports and versions"));
+  connect(skills, &QPushButton::clicked, this, &Sidebar::skillsRequested);
+  footer->addWidget(skills);
+  auto* mcp = new QPushButton(tr("MCP"), this);
+  mcp->setAccessibleName(tr("MCP servers"));
+  mcp->setToolTip(tr("MCP servers and their log"));
+  connect(mcp, &QPushButton::clicked, this, &Sidebar::mcpRequested);
+  footer->addWidget(mcp);
   theme_->setText(QStringLiteral("◐"));
   theme_->setAccessibleName(tr("Toggle light/dark theme"));
   theme_->setToolTip(tr("Toggle light/dark theme"));

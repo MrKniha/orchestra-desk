@@ -92,6 +92,8 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   connect(settings, &QAction::triggered, this, &MainWindow::settingsRequested);
   addAction(settings);
   connect(sidebar_, &Sidebar::settingsRequested, this, &MainWindow::settingsRequested);
+  connect(sidebar_, &Sidebar::skillsRequested, this, &MainWindow::skillsRequested);
+  connect(sidebar_, &Sidebar::mcpRequested, this, &MainWindow::showMcpPanel);
 
   auto* focusSearch = new QAction(tr("Search"), this);
   focusSearch->setShortcut(QKeySequence::Find);

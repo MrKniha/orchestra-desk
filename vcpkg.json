@@ -10,6 +10,11 @@
     "nlohmann-json",
     "json-schema-validator",
     "md4c",
+    "yaml-cpp",
+    {
+      "name": "libzip",
+      "default-features": false
+    },
     {
       "name": "sqlite3",
       "features": [

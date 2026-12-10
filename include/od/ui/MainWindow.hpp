@@ -61,6 +61,7 @@ class MainWindow final : public QMainWindow {
   void killSwitchRequested();
   void newChatRequested();
   void settingsRequested();
+  void skillsRequested();
   void pendingPermissionsClicked();
 
  private:

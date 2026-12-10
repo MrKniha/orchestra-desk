@@ -16,6 +16,7 @@
 #include "od/ui/chat/Composer.hpp"
 #include "od/ui/mcp/McpPanel.hpp"
 #include "od/ui/permissions/PermissionDialog.hpp"
+#include "od/ui/skills/SkillsDialog.hpp"
 
 #include "ActivityModel.hpp"
 #include "AppContext.hpp"
@@ -396,6 +397,36 @@ class ChatFlowTest : public QObject {
     QVERIFY(!panel.logTable()->isRowHidden(2));
     panel.logTable()->selectRow(2);
     QVERIFY(panel.selectedLogJson().contains(QStringLiteral("\"method\": \"tools/call\"")));
+  }
+
+  void skillPreviewWarnsForThirdPartyAndBlocksInvalid() {
+    od::ui::SkillPreview p;
+    p.name = "pdf-tools";
+    p.version = "1.0.0";
+    p.description = "PDF helpers";
+    p.skillMd = "---\nname: pdf-tools\ndescription: PDF helpers\n---\n# Title\n";
+    p.files = {{"SKILL.md", QString(64, QLatin1Char('a'))}, {"scripts/run.sh", QString(64, QLatin1Char('b'))}};
+    p.permissions = {"fs.write (workspace)"};
+    p.runtimes = {"bash"};
+    p.origin = "git: https://example.com/skills.git @ 0123abcd";
+    p.foreign = true;
+    od::ui::SkillPreviewDialog dialog(p);
+    QVERIFY(dialog.warning()->text().contains(QStringLiteral("Third-party")));
+    QVERIFY(dialog.warning()->text().contains(QStringLiteral("example.com")));
+    QCOMPARE(dialog.files()->rowCount(), 2);
+    QVERIFY(dialog.raw()->toPlainText().contains(QStringLiteral("name: pdf-tools")));
+    QVERIFY(dialog.installButton()->isEnabled());
+    QVERIFY(!dialog.installButton()->isDefault());
+
+    p.errors = {"description: required property is missing"};
+    od::ui::SkillPreviewDialog invalid(p);
+    QVERIFY(!invalid.installButton()->isEnabled());
+    QVERIFY(invalid.problems()->text().contains(QStringLiteral("description")));
+
+    od::ui::SkillsDialog list;
+    list.setSkills({{"notes", "Notes", "1.1.0", {"1.0.0", "1.1.0"}, true, false, true, "folder: /x", {}}});
+    QCOMPARE(list.table()->rowCount(), 1);
+    QVERIFY(list.table()->item(0, 2)->text().contains(QStringLiteral("changed")));
   }
 };
 

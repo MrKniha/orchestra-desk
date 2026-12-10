@@ -60,6 +60,7 @@ struct Request {
 
 struct Policy {
   std::vector<std::string> workspaceRoots;  // reads inside are allowed by default; files outside are denied
+  std::vector<std::string> readRoots;       // extra read-only roots (installed skills): reads allowed, nothing else
   std::vector<Rule> rules;
   // Spec 11.2: a project may opt out of "taint forces ask". Off by default; the UI warns.
   bool trustTaintedContext = false;

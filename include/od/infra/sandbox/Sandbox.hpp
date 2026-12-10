@@ -24,6 +24,7 @@ struct SandboxSpec {
   std::uint64_t memoryBytes = std::uint64_t{2} << 30;
   int maxProcesses = 64;  // processes the command may add
   std::uint64_t maxFileBytes = std::uint64_t{1} << 30;
+  std::vector<std::filesystem::path> readOnlyPaths{};  // extra folders it may read (a skill's own files)
 };
 
 // The per-run part of a sandbox: keeps OS objects (job handles, attribute lists) alive while the process runs.
