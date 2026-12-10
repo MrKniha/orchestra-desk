@@ -120,8 +120,24 @@ void ActivityFilter::setText(const QString& text) {
   invalidateFilter();
 }
 
+void ActivityFilter::setAgent(const QString& agentId) {
+  agent_ = agentId;
+  invalidateFilter();
+}
+
+void ActivityFilter::setTask(const QString& taskId) {
+  task_ = taskId;
+  invalidateFilter();
+}
+
 bool ActivityFilter::filterAcceptsRow(int sourceRow, const QModelIndex& sourceParent) const {
   const QModelIndex i = sourceModel()->index(sourceRow, 0, sourceParent);
+  if (!agent_.isEmpty() && i.data(ActivityAgentRole).toString() != agent_) {
+    return false;
+  }
+  if (!task_.isEmpty() && i.data(ActivityTaskRole).toString() != task_) {
+    return false;
+  }
   if (!type_.isEmpty() && i.data(ActivityTypeRole).toString() != type_) {
     return false;
   }
@@ -152,6 +168,8 @@ ActivityPanel::ActivityPanel(QWidget* parent) : QWidget(parent) {
        {std::pair{tr("Tool calls"), "tool_call"}, std::pair{tr("File changes"), "file_change"},
         std::pair{tr("Permission requests"), "permission_request"},
         std::pair{tr("Permission decisions"), "permission_decision"}, std::pair{tr("Messages"), "message"},
+        std::pair{tr("Plans"), "plan"}, std::pair{tr("Handoffs"), "handoff"},
+        std::pair{tr("Agent states"), "agent_state_change"}, std::pair{tr("MCP requests"), "mcp_request"},
         std::pair{tr("Errors"), "error"}, std::pair{tr("Kill switch"), "kill_switch"}}) {
     type_->addItem(label, QString::fromLatin1(value));
   }
@@ -165,10 +183,17 @@ ActivityPanel::ActivityPanel(QWidget* parent) : QWidget(parent) {
   search_->setPlaceholderText(tr("Search activity"));
   search_->setAccessibleName(tr("Search activity"));
   search_->setClearButtonEnabled(true);
+  scope_ = new QComboBox(this);
+  scope_->setObjectName(QStringLiteral("ActivityScope"));
+  scope_->setAccessibleName(tr("Show activity of"));
+  scope_->addItems({tr("Whole project"), tr("Selected agent"), tr("Selected task")});
   filters->addWidget(type_);
   filters->addWidget(status_);
-  filters->addWidget(search_, 1);
   layout->addLayout(filters);
+  auto* second = new QHBoxLayout;
+  second->addWidget(scope_);
+  second->addWidget(search_, 1);
+  layout->addLayout(second);
 
   live_ = new QPushButton(tr("Resume live"), this);
   live_->setObjectName(QStringLiteral("ResumeLive"));
@@ -205,9 +230,27 @@ ActivityPanel::ActivityPanel(QWidget* parent) : QWidget(parent) {
   connect(status_, &QComboBox::currentIndexChanged, this,
           [this] { filter_->setStatus(status_->currentData().toString()); });
   connect(search_, &QLineEdit::textChanged, filter_, &ActivityFilter::setText);
+  connect(scope_, &QComboBox::currentIndexChanged, this, [this] { applyScope(); });
   connect(list_->verticalScrollBar(), &QScrollBar::valueChanged, this,
           [this](int value) { live_->setVisible(value > 0); });
   connect(live_, &QPushButton::clicked, list_, &QListView::scrollToTop);
+}
+
+void ActivityPanel::setSelection(const QString& agentId, const QString& taskId) {
+  selectedAgent_ = agentId;
+  selectedTask_ = taskId;
+  applyScope();
+}
+
+void ActivityPanel::setScope(Scope scope) {
+  scope_->setCurrentIndex(scope);  // applies through currentIndexChanged
+  applyScope();
+}
+
+void ActivityPanel::applyScope() {
+  const int scope = scope_->currentIndex();
+  filter_->setAgent(scope == SelectedAgent ? selectedAgent_ : QString());
+  filter_->setTask(scope == SelectedTask ? selectedTask_ : QString());
 }
 
 void ActivityPanel::setModel(QAbstractItemModel* model) {

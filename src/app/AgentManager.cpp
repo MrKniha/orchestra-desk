@@ -56,6 +56,9 @@ struct AgentManager::Agent {
   std::string taskId;
   std::vector<AgentMessage> inbox;  // not yet shown to the model
   bool tainted = false;
+  std::vector<StateEntry> history;
+  std::string instructions;
+  std::string lastError;
 
   // The running task, if any.
   bool active = false;
@@ -203,6 +206,8 @@ void AgentManager::setState(Agent& a, AgentState to, const std::string& reason) 
   }
   const auto from = a.state;
   a.state = to;
+  a.history.push_back({to, reason, deps_.clock->wallTimeUs()});
+  if (to == AgentState::Error || to == AgentState::Blocked) a.lastError = reason;
   ActivityEvent e;
   e.agentId = a.id;
   if (!a.taskId.empty()) e.taskId = a.taskId;
@@ -595,6 +600,7 @@ void AgentManager::spawn(const std::string& handoffId, const std::string& byRaw,
   a.perms = h.permissions;
   a.tools = h.tools;
   a.createdUs = deps_.clock->wallTimeUs();
+  a.history.push_back({a.state, "created by " + requester(by), a.createdUs});
   agents_[a.id] = std::move(agent);
   agentOrder_.push_back(a.id);
   persistAgent(a);
@@ -1092,7 +1098,19 @@ std::optional<AgentManager::AgentView> AgentManager::agent(const std::string& id
   v.permissions = a->perms;
   v.tools = a->tools;
   v.tainted = a->tainted;
+  v.createdUs = a->createdUs;
+  v.history = a->history;
+  v.systemPrompt = systemPromptFor(a->handoff);
+  v.instructions = a->instructions;
+  v.lastError = a->lastError;
+  v.handoff = a->handoff;
   return v;
+}
+
+std::string AgentManager::systemPromptFor(const HandoffPrompt& handoff) const {
+  std::string system = std::string(core::tools::securityRules()) + "\n" + handoff.render();
+  if (!deps_.project.instructions.empty()) system += "\n## Project instructions\n" + deps_.project.instructions;
+  return system;
 }
 
 // ---- scheduler ----
@@ -1196,8 +1214,7 @@ void AgentManager::startTask(Agent& a, Task& t) {
   }
   p::ModelRequest req;
   req.model = a.model;
-  req.system = std::string(core::tools::securityRules()) + "\n" + a.handoff.render();
-  if (!deps_.project.instructions.empty()) req.system += "\n## Project instructions\n" + deps_.project.instructions;
+  req.system = systemPromptFor(a.handoff);
   std::string task = "Task " + t.id + ": " + t.title + "\n\n" + t.description;
   if (!t.input.empty()) task += "\n\nInput:\n" + t.input.dump(2, ' ', false, json::error_handler_t::replace);
   if (!t.output.empty() && t.attempts > 1) {
@@ -1211,6 +1228,8 @@ void AgentManager::startTask(Agent& a, Task& t) {
                                 : core::agents::renderForRecipient(m, from != nullptr ? from->name : m.from)));
   }
   a.inbox.clear();
+  a.instructions.clear();
+  for (const auto& b : user.content) a.instructions += (a.instructions.empty() ? "" : "\n\n") + b.text;
   req.messages.push_back(std::move(user));
   if (deps_.registry != nullptr && a.provider->capabilities(a.model).toolUse) {
     const auto allowed = a.tools;
@@ -1502,6 +1521,10 @@ AgentManager::Snapshot AgentManager::loadSnapshot(infra::db::Database& db, std::
   s.tasks = infra::db::AgentRepository::tasks(db);
   s.handoffs = infra::db::AgentRepository::handoffs(db);
   s.messages = infra::db::AgentRepository::messages(db);
+  for (const auto& a : s.agents) {
+    auto& h = s.history[a.id];
+    for (auto& row : infra::db::AgentRepository::history(db, a.id)) h.push_back({row.state, row.reason, row.timeUs});
+  }
   auto q = db.prepare("SELECT value FROM meta WHERE key='agents.plan'");
   if (q.step()) s.planJson = q.text(0);
   return s;
@@ -1525,6 +1548,13 @@ void AgentManager::restore(Snapshot s) {
     a->model = r.model;
     a->state = r.state;
     a->createdUs = r.createdUs;
+    if (auto h = s.history.find(r.id); h != s.history.end()) a->history = std::move(h->second);
+    for (auto it = a->history.rbegin(); it != a->history.rend(); ++it) {
+      if (it->state == AgentState::Error || it->state == AgentState::Blocked) {
+        a->lastError = it->reason;
+        break;
+      }
+    }
     const json cfg = json::parse(r.configJson, nullptr, false);
     if (cfg.is_object()) {
       try {

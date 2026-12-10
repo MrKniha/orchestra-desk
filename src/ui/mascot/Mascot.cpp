@@ -14,13 +14,30 @@ namespace {
 constexpr int kFrameMs = 33;  // ~30 fps is enough for slow breathing
 constexpr std::int64_t kBreathMs = 3000;
 constexpr std::int64_t kBlinkMs = 140;
+constexpr std::int64_t kBlendMs = 200;      // spec 15.2: 150-250 ms
+constexpr std::int64_t kOrbitMs = 1200;     // thinking dots
+constexpr std::int64_t kSwayMs = 1600;      // working tilt period
+constexpr std::int64_t kHopEveryMs = 2000;  // waiting_approval
+constexpr std::int64_t kHopMs = 400;
+constexpr std::int64_t kBounceMs = 500;    // success
+constexpr std::int64_t kSuccessMs = 1500;  // then back to idle
+constexpr std::int64_t kShakeMs = 300;     // error
+constexpr double kPi = std::numbers::pi;
 
 QColor bodyColor(const DesignTokens& t) {
   return t.dark ? QColor(0xE0, 0x8A, 0x6C) : QColor(0xD9, 0x77, 0x57);
 }
 
 double easeInOut(double x) {
-  return 0.5 - 0.5 * std::cos(std::numbers::pi * x);
+  return 0.5 - 0.5 * std::cos(kPi * x);
+}
+
+double lerp(double a, double b, double t) {
+  return a + (b - a) * t;
+}
+
+double phaseOf(std::int64_t ms, std::int64_t period) {
+  return static_cast<double>(ms % period) / static_cast<double>(period);  // 0..1
 }
 
 }  // namespace
@@ -64,11 +81,46 @@ MascotPose basePose(MascotState state, const DesignTokens& t) {
   return p;
 }
 
+MascotPose mixPoses(const MascotPose& from, const MascotPose& to, double t) {
+  t = std::clamp(t, 0.0, 1.0);
+  MascotPose m = to;
+  m.bodyScale = lerp(from.bodyScale, to.bodyScale, t);
+  m.tiltDeg = lerp(from.tiltDeg, to.tiltDeg, t);
+  m.offsetX = lerp(from.offsetX, to.offsetX, t);
+  m.offsetY = lerp(from.offsetY, to.offsetY, t);
+  m.eyeOpenness = lerp(from.eyeOpenness, to.eyeOpenness, t);
+  m.gazeX = lerp(from.gazeX, to.gazeX, t);
+  m.gazeY = lerp(from.gazeY, to.gazeY, t);
+  m.antennaPulse = lerp(from.antennaPulse, to.antennaPulse, t);
+  const QColor a = from.antennaColor.isValid() ? from.antennaColor : to.antennaColor;
+  m.antennaColor = QColor::fromRgbF(static_cast<float>(lerp(a.redF(), to.antennaColor.redF(), t)),
+                                    static_cast<float>(lerp(a.greenF(), to.antennaColor.greenF(), t)),
+                                    static_cast<float>(lerp(a.blueF(), to.antennaColor.blueF(), t)));
+  if (t < 0.5) {
+    m.eyeShape = from.eyeShape;
+    m.bubble = from.bubble;
+    m.greyed = from.greyed;
+    m.orbitPhase = from.orbitPhase;
+  }
+  return m;
+}
+
+MascotState mascotStateFor(const MascotInputs& in) noexcept {
+  if (in.offline) return MascotState::Offline;
+  if (in.pendingApprovals > 0) return MascotState::WaitingApproval;
+  if (in.error) return MascotState::Error;
+  if (in.toolsRunning || in.agentsRunning > 0) return MascotState::Working;
+  if (in.generating) return MascotState::Thinking;
+  if (in.typing) return MascotState::Listening;
+  if (in.succeeded) return MascotState::Success;
+  return MascotState::Idle;
+}
+
 void paintMascot(QPainter& p, const QRectF& rect, const MascotPose& pose, const DesignTokens& t) {
   p.save();
   p.setRenderHint(QPainter::Antialiasing);
   const double s = std::min(rect.width(), rect.height());
-  const QPointF c = rect.center() + QPointF(0, pose.offsetY * s);
+  const QPointF c = rect.center() + QPointF(pose.offsetX * s, pose.offsetY * s);
   p.translate(c);
   p.rotate(pose.tiltDeg);
   p.scale(pose.bodyScale, pose.bodyScale);
@@ -190,19 +242,26 @@ MascotAnimator::MascotAnimator(std::uint32_t seed, QObject* parent)
 }
 
 void MascotAnimator::setState(MascotState state) {
+  if (state == state_) return;
+  from_ = pose_;
+  blending_ = !reduced_;
   state_ = state;
-  pose_ = basePose(state_, tokens_);
+  stateStartMs_ = lastMs_;
+  pose_ = reduced_ ? basePose(state_, tokens_) : mixPoses(from_, animated(lastMs_), 0.0);
+  emit stateChanged(state_);
   emit poseChanged();
 }
 
 void MascotAnimator::setTokens(const DesignTokens& tokens) {
   tokens_ = tokens;
+  blending_ = false;
   pose_ = basePose(state_, tokens_);
   emit poseChanged();
 }
 
 void MascotAnimator::setReducedMotion(bool reduced) {
   reduced_ = reduced;
+  blending_ = false;
   pose_ = basePose(state_, tokens_);
   emit poseChanged();
 }
@@ -210,6 +269,9 @@ void MascotAnimator::setReducedMotion(bool reduced) {
 void MascotAnimator::setRunning(bool running) {
   if (running && !timer_.isActive()) {
     clock_.start();
+    lastMs_ = 0;
+    stateStartMs_ = 0;
+    blending_ = false;
     scheduleBlink(0);
     timer_.start();
   } else if (!running) {
@@ -224,29 +286,84 @@ void MascotAnimator::scheduleBlink(std::int64_t fromMs) {
   doubleBlink_ = chance(rng_) == 0;  // ~20 % double blinks
 }
 
-MascotPose MascotAnimator::poseAt(std::int64_t ms) {
+MascotPose MascotAnimator::animated(std::int64_t ms) {
   MascotPose p = basePose(state_, tokens_);
   if (reduced_) {
     return p;  // static poses only (spec 15.4)
   }
-  if (state_ == MascotState::Idle || state_ == MascotState::Offline) {
-    const double period = state_ == MascotState::Offline ? kBreathMs * 2.0 : kBreathMs;
-    const double phase = std::fmod(static_cast<double>(ms), period) / period;  // 0..1
-    p.bodyScale = 1.0 + 0.02 * easeInOut(phase < 0.5 ? phase * 2 : (1 - phase) * 2);
+  const std::int64_t local = std::max<std::int64_t>(0, ms - stateStartMs_);
+  switch (state_) {
+    case MascotState::Idle:
+    case MascotState::Offline: {
+      const auto period = state_ == MascotState::Offline ? kBreathMs * 2 : kBreathMs;
+      const double phase = phaseOf(ms, period);
+      p.bodyScale = 1.0 + 0.02 * easeInOut(phase < 0.5 ? phase * 2 : (1 - phase) * 2);
+      break;
+    }
+    case MascotState::Thinking: {
+      p.orbitPhase = phaseOf(ms, kOrbitMs);
+      p.antennaPulse = 0.5 + 0.5 * std::sin(2 * kPi * p.orbitPhase);
+      break;
+    }
+    case MascotState::Working: {
+      p.tiltDeg = 2.0 * std::sin(2 * kPi * phaseOf(ms, kSwayMs));
+      p.antennaPulse = (ms / 300) % 2 == 0 ? 1.0 : 0.3;  // blinks with the activity rhythm
+      break;
+    }
+    case MascotState::WaitingApproval: {
+      const std::int64_t inCycle = local % kHopEveryMs;
+      if (inCycle < kHopMs) {
+        p.offsetY = -0.03 * std::sin(kPi * static_cast<double>(inCycle) / kHopMs);  // ~3 px at 100 px
+      }
+      break;
+    }
+    case MascotState::Success: {
+      if (local < kBounceMs) {
+        p.offsetY = -0.06 * std::sin(kPi * static_cast<double>(local) / kBounceMs);
+      }
+      break;
+    }
+    case MascotState::Error: {
+      if (local < kShakeMs) {
+        const double decay = 1.0 - static_cast<double>(local) / kShakeMs;
+        p.offsetX = 0.03 * decay * std::sin(2 * kPi * static_cast<double>(local) / 75.0);
+      }
+      break;
+    }
+    case MascotState::Listening:
+      break;
   }
   if (state_ == MascotState::Idle && p.eyeShape == EyeShape::Open) {
     const std::int64_t blinkEnd = nextBlinkMs_ + (doubleBlink_ ? 2 * kBlinkMs + 80 : kBlinkMs);
     if (ms >= nextBlinkMs_ && ms < blinkEnd) {
-      std::int64_t local = ms - nextBlinkMs_;
-      if (doubleBlink_ && local >= kBlinkMs + 80) {
-        local -= kBlinkMs + 80;
+      std::int64_t b = ms - nextBlinkMs_;
+      if (doubleBlink_ && b >= kBlinkMs + 80) {
+        b -= kBlinkMs + 80;
       }
-      if (local < kBlinkMs) {
-        const double x = static_cast<double>(local) / static_cast<double>(kBlinkMs);  // 0..1
-        p.eyeOpenness = 1.0 - 0.9 * (x < 0.5 ? x * 2 : (1 - x) * 2);                  // 1 -> 0.1 -> 1
+      if (b < kBlinkMs) {
+        const double x = static_cast<double>(b) / static_cast<double>(kBlinkMs);  // 0..1
+        p.eyeOpenness = 1.0 - 0.9 * (x < 0.5 ? x * 2 : (1 - x) * 2);              // 1 -> 0.1 -> 1
       }
     } else if (ms >= blinkEnd) {
       scheduleBlink(ms);
+    }
+  }
+  return p;
+}
+
+MascotPose MascotAnimator::poseAt(std::int64_t ms) {
+  ms = std::max(ms, lastMs_);
+  lastMs_ = ms;
+  if (state_ == MascotState::Success && ms - stateStartMs_ >= kSuccessMs) {
+    setState(MascotState::Idle);  // success is a moment, not a state to stay in
+  }
+  MascotPose p = animated(ms);
+  if (blending_) {
+    const std::int64_t t = ms - stateStartMs_;
+    if (t >= kBlendMs) {
+      blending_ = false;
+    } else {
+      p = mixPoses(from_, p, easeInOut(static_cast<double>(t) / kBlendMs));
     }
   }
   return p;
@@ -275,8 +392,11 @@ void MascotWidget::setTokens(const DesignTokens& tokens) {
 void MascotWidget::paintEvent(QPaintEvent* /*event*/) {
   QPainter p(this);
   MascotPose pose = animator_.pose();
-  if (size_ <= 24) {
-    pose.bodyScale = 1.0;  // status bar: static pose + blink, saves CPU and avoids jitter
+  if (size_ <= 24) {  // status bar: static pose + blink, saves CPU and avoids jitter
+    pose.bodyScale = 1.0;
+    pose.tiltDeg = 0;
+    pose.offsetX = 0;
+    pose.offsetY = 0;
   }
   paintMascot(p, QRectF(rect()), pose, tokens_);
 }

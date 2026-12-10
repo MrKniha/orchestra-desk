@@ -78,6 +78,11 @@ target_link_libraries(od_chat_flow_tests PRIVATE od::app od::ui Qt6::Test Qt6::W
 add_test(NAME ui.ChatFlow COMMAND od_chat_flow_tests)
 set_tests_properties(ui.ChatFlow PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+qt_add_executable(od_agent_ui_tests ui/AgentViewsTest.cpp)
+target_link_libraries(od_agent_ui_tests PRIVATE od::ui Qt6::Test Qt6::Widgets od::options)
+add_test(NAME ui.AgentViews COMMAND od_agent_ui_tests)
+set_tests_properties(ui.AgentViews PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
 # MCP (spec 8): a dependency-free stdio mock server and an in-process HTTP mock.
 add_executable(od_mock_mcp_server mock_mcp/stdio_main.cpp)
 target_link_libraries(od_mock_mcp_server PRIVATE nlohmann_json::nlohmann_json)

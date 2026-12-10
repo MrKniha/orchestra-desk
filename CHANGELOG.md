@@ -4,6 +4,17 @@ Formát podľa [Keep a Changelog](https://keepachangelog.com/), verzie podľa [S
 
 ## [Unreleased]
 
+### M9 – Agentské UI
+- Záložka Agenti: graf (vlastný `QPainter`, vrstvený layout, zoom, posun, klik otvorí detail) a zoznam agentov.
+- Záložka Úlohy: Kanban podľa stavu alebo tabuľka, „blokované: N“, zrušenie a opätovné spustenie s úpravou vstupu.
+- Detail agenta: systémový prompt a inštrukcie, nástroje, skills, MCP, efektívne oprávnenia so zdrojom, história
+  stavov, spotreba voči rozpočtu, výstupy, chyby; pause, resume, cancel, retry, kill, inšpekcia handoffu.
+- Inšpekcia handoffu s diffom voči šablóne (`handoffTemplate`).
+- Timeline: rozsah celý projekt / agent / úloha, filtre plánov, handoffov, stavov agentov a MCP.
+- Stavový riadok: agenti aktívni/limit a bežiace úlohy.
+- Maskot: animácie všetkých stavov, plynulé prechody, `mascotStateFor`, maskot v dialógu povolení.
+- `AgentManager`: história stavov, `systemPromptFor`, posledné inštrukcie a chyba agenta. ADR-0014.
+
 ### M8 – Multi-agent
 - `core/agents`: stavový automat agenta, rozpočet, povolenia a `agentPolicy`, správy s pôvodom, `RetryPolicy`,
   `TaskGraph` (DAG, priorita, FIFO, backoff), `HandoffPrompt` (validácia, render, SHA-256) a `PreviewPolicy`.

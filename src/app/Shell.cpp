@@ -74,7 +74,8 @@ Shell::Shell(AppContext& context, QObject* parent)
   });
   connect(c.messages(), &QAbstractItemModel::rowsInserted, this, [this] { window_->showEmptyState(false); });
   connect(w.composer(), &ui::Composer::typingChanged, this, [this](bool typing) {
-    window_->sidebar()->mascot()->animator().setState(typing ? ui::MascotState::Listening : ui::MascotState::Idle);
+    mascot_.typing = typing;
+    updateMascot();
   });
   connect(&c, &ChatController::storageError, this,
           [this](const QString& e) { context_.logger()->error("storage: {}", e.toStdString()); });
@@ -84,13 +85,19 @@ Shell::Shell(AppContext& context, QObject* parent)
   connect(w.composer(), &ui::Composer::stopRequested, &c, &ChatController::stopGeneration);
   connect(&c, &ChatController::generatingChanged, this, [this](bool generating) {
     window_->composer()->setGenerating(generating);
-    window_->setAssistantState(generating ? ui::MascotState::Thinking : ui::MascotState::Idle);
+    if (generating) {
+      mascot_.error = false;
+    } else {
+      mascot_.succeeded = !mascot_.error;  // a moment of success, then idle
+      mascot_.toolsRunning = false;
+    }
+    mascot_.generating = generating;
+    updateMascot();
   });
-  connect(&c, &ChatController::firstTokenReceived, this,
-          [this] { window_->setAssistantState(ui::MascotState::Working); });
   connect(&c, &ChatController::generationError, this, [this](const QString& message) {
     window_->showNotice(message, 15000);
-    window_->setAssistantState(ui::MascotState::Error);
+    mascot_.error = true;
+    updateMascot();
   });
   connect(&c, &ChatController::contextTruncated, this, [this](int dropped) {
     window_->showNotice(tr("Context truncated: %n older message(s) were not sent to the model.", nullptr, dropped));
@@ -121,7 +128,14 @@ Shell::Shell(AppContext& context, QObject* parent)
   w.activityPanel()->setModel(activity_.get());
   c.setTools(&context_.toolExecutor(), &context_.tools(), context_.toolContext());
   c.updateScope(context_.toolContext(), globalToolFilter(), {});
-  connect(&c, &ChatController::toolStarted, this, [this] { window_->setAssistantState(ui::MascotState::Working); });
+  connect(&c, &ChatController::toolStarted, this, [this] {
+    mascot_.toolsRunning = true;
+    updateMascot();
+  });
+  connect(prompter_, &ui::PermissionPrompter::pendingChanged, this, [this](int count) {
+    mascot_.pendingApprovals = count;
+    updateMascot();
+  });
   applyProvider();
   providers_->loadKeys();
   wireMcp();
@@ -156,6 +170,8 @@ void Shell::applyProvider() {
   chat_->setProvider(providers_->activeProvider(), providers_->activeModel());
   chat_->setGenerationOptions({providers_->systemPrompt(), providers_->maxOutputTokens(), providers_->contextBudget()});
   window_->setModelLabel(providers_->label());
+  mascot_.offline = providers_->activeProvider() == nullptr;
+  updateMascot();
 }
 
 void Shell::openSettings() {

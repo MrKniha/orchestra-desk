@@ -35,6 +35,8 @@ class ActivityFilter final : public QSortFilterProxyModel {
   void setType(const QString& type);
   void setStatus(const QString& status);
   void setText(const QString& text);
+  void setAgent(const QString& agentId);  // empty = every agent
+  void setTask(const QString& taskId);    // empty = every task
 
  protected:
   [[nodiscard]] bool filterAcceptsRow(int sourceRow, const QModelIndex& sourceParent) const override;
@@ -43,6 +45,8 @@ class ActivityFilter final : public QSortFilterProxyModel {
   QString type_;
   QString status_;
   QString text_;
+  QString agent_;
+  QString task_;
 };
 
 // The Activity tab: list, filters, details of the selected event (formatted JSON, diff for file changes) and a
@@ -59,6 +63,12 @@ class ActivityPanel final : public QWidget {
   [[nodiscard]] QPlainTextEdit* details() const noexcept { return details_; }
   [[nodiscard]] QPlainTextEdit* diff() const noexcept { return diff_; }
   [[nodiscard]] QPushButton* resumeLiveButton() const noexcept { return live_; }
+  [[nodiscard]] QComboBox* scopeBox() const noexcept { return scope_; }
+
+  // Spec 5.7.4 scope: the agent and task selected elsewhere; the scope box decides which one filters.
+  enum Scope { WholeProject = 0, SelectedAgent, SelectedTask };
+  void setSelection(const QString& agentId, const QString& taskId);
+  void setScope(Scope scope);
 
   // Text shown for an event in the detail pane (public for tests).
   [[nodiscard]] static QString formatDetails(const QModelIndex& index);
@@ -70,6 +80,10 @@ class ActivityPanel final : public QWidget {
   ActivityFilter* filter_ = nullptr;
   QComboBox* type_ = nullptr;
   QComboBox* status_ = nullptr;
+  QComboBox* scope_ = nullptr;
+  QString selectedAgent_;
+  QString selectedTask_;
+  void applyScope();
   QLineEdit* search_ = nullptr;
   QListView* list_ = nullptr;
   QPlainTextEdit* details_ = nullptr;

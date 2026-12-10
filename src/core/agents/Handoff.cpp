@@ -225,6 +225,23 @@ bool needsPreview(PreviewPolicy policy, const HandoffPrompt& prompt) {
   return sideEffects || !prompt.mcpServers.empty() || !prompt.skills.empty();
 }
 
+std::string handoffTemplate() {
+  HandoffPrompt t;
+  t.id = "<id>";
+  t.fromAgent = "<from>";
+  t.toAgent = "<to>";
+  t.role = "<role>";
+  t.goal = "<goal>";
+  t.context.summary = "<context summary>";
+  t.inputs = nlohmann::json::array({"<input>"});
+  t.constraints = {"<constraint>"};
+  t.expectedOutput.doneCriteria = "<done criteria>";
+  t.tools = {"<tool>"};
+  t.permissions.risks = {tools::RiskClass::Read};
+  t.permissions.roots = {"<root>"};
+  return t.render();
+}
+
 std::string sha256Hex(std::string_view text) {
   return QCryptographicHash::hash(QByteArray(text.data(), static_cast<qsizetype>(text.size())),
                                   QCryptographicHash::Sha256)

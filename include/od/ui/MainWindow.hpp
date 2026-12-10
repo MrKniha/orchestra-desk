@@ -17,6 +17,9 @@ class QWidget;
 namespace od::ui {
 
 class ActivityPanel;
+class AgentDetailPanel;
+class AgentsPage;
+class TaskBoardView;
 class ArtifactsPage;
 class McpPanel;
 class ProjectOverviewPage;
@@ -66,6 +69,12 @@ class MainWindow final : public QMainWindow {
   [[nodiscard]] ProjectOverviewPage* overviewPage() const noexcept { return overview_; }
   [[nodiscard]] ArtifactsPage* artifactsPage() const noexcept { return artifacts_; }
   [[nodiscard]] ProjectSettingsPage* projectSettingsPage() const noexcept { return projectSettings_; }
+  [[nodiscard]] AgentsPage* agentsPage() const noexcept { return agents_; }
+  [[nodiscard]] TaskBoardView* taskBoard() const noexcept { return tasks_; }
+  [[nodiscard]] AgentDetailPanel* agentDetail() const noexcept { return agentDetail_; }
+  void showAgentDetail();
+  // Status bar "Agents a/limit · tasks n" (spec 5.6); hidden while no project limits it (limit 0).
+  void setAgentStatus(int active, int limit, int runningTasks);
 
  public slots:
   void toggleRightPanel();
@@ -102,6 +111,10 @@ class MainWindow final : public QMainWindow {
   ProjectOverviewPage* overview_ = nullptr;
   ArtifactsPage* artifacts_ = nullptr;
   ProjectSettingsPage* projectSettings_ = nullptr;
+  AgentsPage* agents_ = nullptr;
+  TaskBoardView* tasks_ = nullptr;
+  AgentDetailPanel* agentDetail_ = nullptr;
+  QLabel* agentStatus_ = nullptr;
 };
 
 }  // namespace od::ui
