@@ -97,6 +97,15 @@ add_test(NAME i18n.Complete COMMAND ${CMAKE_COMMAND}
   -DLUPDATE=$<TARGET_FILE:Qt6::lupdate> -DROOT=${PROJECT_SOURCE_DIR} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/i18n-check
   -P ${PROJECT_SOURCE_DIR}/cmake/CheckTranslations.cmake)
 
+# M12 acceptance checks that need the whole app over real HTTP (spec 17).
+qt_add_executable(od_acceptance_tests
+  acceptance/AcceptanceTest.cpp
+  mock_provider/MockLlmServer.cpp
+  mock_provider/MockLlmServer.hpp)
+target_link_libraries(od_acceptance_tests PRIVATE od::app od::infra od::ui Qt6::Network Qt6::Test Qt6::Widgets od::options)
+add_test(NAME acceptance.Scenarios COMMAND od_acceptance_tests)
+set_tests_properties(acceptance.Scenarios PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
 # M10 performance and load budgets (spec 12.1); label "perf" so a quick run can skip them.
 qt_add_executable(od_perf_tests perf/PerfTest.cpp)
 target_link_libraries(od_perf_tests PRIVATE od::app od::ui Qt6::Test Qt6::Widgets od::options)

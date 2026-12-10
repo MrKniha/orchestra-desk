@@ -126,6 +126,55 @@ jobs:
               "$RUNNER_TEMP/corpus-$target" "tests/fuzz/corpus/$target"
           done
 
+  # Acceptance 3: line coverage of core/ is at least 80 %.
+  coverage:
+    name: Coverage (core >= 80 %)
+    runs-on: ubuntu-24.04
+    env:
+      OD_VCPKG_DIR: ${{ github.workspace }}/../vcpkg
+      VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/../vcpkg-cache
+    steps:
+      - uses: actions/checkout@v4
+      - name: Linux packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build g++-13 gcovr libgl1-mesa-dev libegl1 libxkbcommon-x11-0 libxcb-cursor0 \
+            libfontconfig1 libsecret-1-dev pkg-config bubblewrap
+          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+          echo "CC=gcc-13" >> "$GITHUB_ENV"
+          echo "CXX=g++-13" >> "$GITHUB_ENV"
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          cache: true
+      - name: vcpkg (pinned)
+        run: |
+          mkdir -p "$VCPKG_DEFAULT_BINARY_CACHE"
+          echo "VCPKG_ROOT=$OD_VCPKG_DIR" >> "$GITHUB_ENV"
+          git clone https://github.com/microsoft/vcpkg "$OD_VCPKG_DIR"
+          git -C "$OD_VCPKG_DIR" checkout "$VCPKG_COMMIT"
+          "$OD_VCPKG_DIR/bootstrap-vcpkg.sh" -disableMetrics
+      - name: vcpkg binary cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
+          key: vcpkg-ubuntu-24.04-ci-linux-g++-13-${{ hashFiles('vcpkg.json') }}
+          restore-keys: vcpkg-ubuntu-24.04-ci-linux-g++-13-
+      - name: Build with coverage
+        run: |
+          cmake --preset ci-linux -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR" -DCMAKE_BUILD_TYPE=Debug \
+            -DCMAKE_CXX_FLAGS=--coverage -DCMAKE_EXE_LINKER_FLAGS=--coverage
+          cmake --build --preset ci-linux
+      - name: Tests
+        run: ctest --preset ci-linux -E "^perf\\."
+      - name: Core coverage
+        run: |
+          gcovr --gcov-executable gcov-13 -r . --filter 'src/core/' --filter 'include/od/core/' \
+            build/ci-linux --txt-summary --fail-under-line 80
+
   # Spec 14: installers for every platform. Signing and notarisation run only when the secrets exist
   # (spec assumption 9); without them the packages are unsigned but otherwise complete.
   package:

@@ -7,6 +7,8 @@
 #include <QDesktopServices>
 #include <QMenu>
 #include <QPainter>
+#include <QPixmap>
+#include <QPixmapCache>
 #include <QPushButton>
 #include <QScrollBar>
 #include <QTextDocument>
@@ -18,6 +20,8 @@ namespace {
 constexpr int kBubblePad = 10;
 constexpr int kMaxContentWidth = 820;
 constexpr int kBranchBarHeight = 18;
+constexpr int kMaxPixmapHeight = 4096;  // taller parts (huge code blocks) are drawn directly
+constexpr int kPixmapCacheKb = 64 * 1024;
 
 bool isUser(const QModelIndex& index) {
   return index.data(chatroles::Role).toString() == u"user";
@@ -26,11 +30,16 @@ bool isUser(const QModelIndex& index) {
 
 // ---- MessageDelegate ----
 
-MessageDelegate::MessageDelegate(QObject* parent) : QStyledItemDelegate(parent), tokens_(tokensFor(false)) {}
+MessageDelegate::MessageDelegate(QObject* parent) : QStyledItemDelegate(parent), tokens_(tokensFor(false)) {
+  // A full-screen chat at 2x scale needs more than Qt's default 10 MB of paragraph pixmaps.
+  QPixmapCache::setCacheLimit(std::max(QPixmapCache::cacheLimit(), kPixmapCacheKb));
+}
 
 void MessageDelegate::setTokens(const DesignTokens& tokens) {
   tokens_ = tokens;
   cache_.clear();
+  segments_.clear();
+  QPixmapCache::clear();  // colors may change without changing the cache keys
 }
 
 int MessageDelegate::docWidthFor(int viewWidth, bool user) {
@@ -38,15 +47,59 @@ int MessageDelegate::docWidthFor(int viewWidth, bool user) {
   return std::max(80, user ? content * 3 / 4 - 2 * kBubblePad : content - 2 * kBubblePad);
 }
 
-markdown::RenderedMarkdown* MessageDelegate::rendered(const QModelIndex& index, int docWidth, const QFont& font) const {
+QStringList markdownSegments(const QString& text) {
+  QStringList out;
+  QStringList current;
+  bool hasContent = false;
+  QString fence;  // the opening fence while inside fenced code
+  bool blankBefore = false;
+  for (const QString& line : text.split(u'\n')) {
+    const QString trimmed = line.trimmed();
+    if (fence.isEmpty() && blankBefore && hasContent && !line.isEmpty() && !line.front().isSpace()) {
+      out.push_back(current.join(u'\n'));
+      current.clear();
+      hasContent = false;
+    }
+    current.push_back(line);
+    hasContent = hasContent || !trimmed.isEmpty();
+    if (fence.isEmpty()) {
+      if (trimmed.startsWith(QLatin1String("```")) || trimmed.startsWith(QLatin1String("~~~"))) {
+        fence = trimmed.left(3);
+      }
+    } else if (trimmed.startsWith(fence)) {
+      fence.clear();
+    }
+    blankBefore = fence.isEmpty() && trimmed.isEmpty();
+  }
+  out.push_back(current.join(u'\n'));
+  return out;
+}
+
+MessageDelegate::Rendered* MessageDelegate::rendered(const QModelIndex& index, int docWidth, const QFont& font) const {
   const QString text = index.data(chatroles::Text).toString();
-  const QString key = QString::number(qHash(text)) + u'/' + QString::number(text.size()) + u'/' +
-                      QString::number(docWidth) + (tokens_.dark ? u'd' : u'l') + QString::number(font.pointSizeF());
+  const QString style =
+      u'/' + QString::number(docWidth) + (tokens_.dark ? u'd' : u'l') + QString::number(font.pointSizeF());
+  const QString key = QString::number(qHash(text)) + u'/' + QString::number(text.size()) + style;
   if (auto* hit = cache_.object(key)) {
     return hit;
   }
-  auto* r = new markdown::RenderedMarkdown(markdown::renderMarkdown(text, tokens_, font));
-  r->document->setTextWidth(docWidth);
+  auto* r = new Rendered;
+  for (const QString& segment : markdownSegments(text)) {
+    const QString segKey = QString::number(qHash(segment)) + u'/' + QString::number(segment.size()) + style;
+    std::shared_ptr<markdown::RenderedMarkdown> part;
+    if (auto* hit = segments_.object(segKey)) {
+      part = *hit;
+    } else {
+      part = std::make_shared<markdown::RenderedMarkdown>(markdown::renderMarkdown(segment, tokens_, font));
+      part->document->setTextWidth(docWidth);
+      segments_.insert(segKey, new std::shared_ptr<markdown::RenderedMarkdown>(part));
+    }
+    const QSizeF size = part->document->size();
+    r->size = QSizeF(std::max(r->size.width(), size.width()), r->size.height() + size.height());
+    r->idealWidth = std::max(r->idealWidth, part->document->idealWidth());
+    r->parts.push_back(std::move(part));
+    r->keys.push_back(segKey);
+  }
   cache_.insert(key, r);
   return r;
 }
@@ -65,15 +118,15 @@ QSize MessageDelegate::sizeHint(const QStyleOptionViewItem& option, const QModel
   const bool user = isUser(index);
   auto* r = rendered(index, docWidthFor(option.rect.width(), user), option.font);
   const int branch = index.data(chatroles::SiblingCount).toInt() > 1 ? kBranchBarHeight : 0;
-  return {option.rect.width(), static_cast<int>(r->document->size().height()) + 2 * kBubblePad + kMargin + branch};
+  return {option.rect.width(), static_cast<int>(r->size.height()) + 2 * kBubblePad + kMargin + branch};
 }
 
 void MessageDelegate::paint(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const {
   const bool user = isUser(index);
   auto* r = rendered(index, docWidthFor(option.rect.width(), user), option.font);
-  QSizeF docSize = r->document->size();
+  QSizeF docSize = r->size;
   if (user) {
-    docSize.setWidth(std::min(docSize.width(), r->document->idealWidth() + 4));
+    docSize.setWidth(std::min(docSize.width(), r->idealWidth + 4));
   }
   const Layout l = layoutFor(option.rect, user, docSize);
 
@@ -92,7 +145,43 @@ void MessageDelegate::paint(QPainter* painter, const QStyleOptionViewItem& optio
   painter->translate(l.docOrigin);
   QAbstractTextDocumentLayout::PaintContext ctx;
   ctx.palette.setColor(QPalette::Text, tokens_.text);
-  r->document->documentLayout()->draw(painter, ctx);
+  // Only the parts inside the visible area: a long answer would otherwise be laid out and drawn whole on every frame.
+  const QRectF visible =
+      painter->hasClipping() ? painter->clipBoundingRect() : QRectF(option.rect.translated(-l.docOrigin));
+  qreal y = 0;
+  for (std::size_t i = 0; i < r->parts.size(); ++i) {
+    const auto& part = r->parts[i];
+    const qreal h = part->document->size().height();
+    if (y + h >= visible.top() && y <= visible.bottom()) {
+      painter->save();
+      painter->translate(0, y);
+      // Text shaping is the cost of a frame: draw each paragraph once into a pixmap and blit it afterwards, so a
+      // streaming answer repaints at the speed of a copy.
+      const qreal dpr = painter->device() != nullptr ? painter->device()->devicePixelRatioF() : 1.0;
+      const QSize px = (part->document->size() * dpr).toSize();
+      const QString pixKey = r->keys[i] + u'@' + QString::number(dpr);
+      QPixmap pixmap;
+      if (px.height() <= kMaxPixmapHeight && !px.isEmpty() && !QPixmapCache::find(pixKey, &pixmap)) {
+        pixmap = QPixmap(px);
+        pixmap.setDevicePixelRatio(dpr);
+        pixmap.fill(Qt::transparent);
+        QPainter p(&pixmap);
+        p.setRenderHints(painter->renderHints());
+        QAbstractTextDocumentLayout::PaintContext whole = ctx;
+        part->document->documentLayout()->draw(&p, whole);
+        p.end();
+        QPixmapCache::insert(pixKey, pixmap);
+      }
+      if (!pixmap.isNull()) {
+        painter->drawPixmap(QPointF(0, 0), pixmap);
+      } else {
+        ctx.clip = visible.translated(0, -y);
+        part->document->documentLayout()->draw(painter, ctx);
+      }
+      painter->restore();
+    }
+    y += h;
+  }
   painter->restore();
 
   const int count = index.data(chatroles::SiblingCount).toInt();
@@ -110,9 +199,9 @@ QString MessageDelegate::anchorAt(const QStyleOptionViewItem& option, const QMod
                                   const QPoint& pos) const {
   const bool user = isUser(index);
   auto* r = rendered(index, docWidthFor(option.rect.width(), user), option.font);
-  QSizeF docSize = r->document->size();
+  QSizeF docSize = r->size;
   if (user) {
-    docSize.setWidth(std::min(docSize.width(), r->document->idealWidth() + 4));
+    docSize.setWidth(std::min(docSize.width(), r->idealWidth + 4));
   }
   const Layout l = layoutFor(option.rect, user, docSize);
   const int count = index.data(chatroles::SiblingCount).toInt();
@@ -123,12 +212,32 @@ QString MessageDelegate::anchorAt(const QStyleOptionViewItem& option, const QMod
       return leftHalf ? QStringLiteral("od-branch:-1") : QStringLiteral("od-branch:1");
     }
   }
-  return r->document->documentLayout()->anchorAt(QPointF(pos - l.docOrigin));
+  QPointF p = QPointF(pos - l.docOrigin);
+  int codeOffset = 0;  // od-copy:<n> counts code blocks of the whole message
+  for (const auto& part : r->parts) {
+    const qreal h = part->document->size().height();
+    if (p.y() < h) {
+      QString anchor = part->document->documentLayout()->anchorAt(p);
+      if (anchor.startsWith(QLatin1String("od-copy:"))) {
+        anchor = QStringLiteral("od-copy:%1").arg(anchor.mid(8).toInt() + codeOffset);
+      }
+      return anchor;
+    }
+    p.ry() -= h;
+    codeOffset += static_cast<int>(part->codeBlocks.size());
+  }
+  return {};
 }
 
 QString MessageDelegate::codeBlock(const QModelIndex& index, int width, int n) const {
   auto* r = rendered(index, docWidthFor(width, isUser(index)), QApplication::font());
-  return n >= 0 && n < r->codeBlocks.size() ? r->codeBlocks[n] : QString();
+  for (const auto& part : r->parts) {
+    if (n >= 0 && n < part->codeBlocks.size()) {
+      return part->codeBlocks[n];
+    }
+    n -= static_cast<int>(part->codeBlocks.size());
+  }
+  return {};
 }
 
 // ---- ChatView ----

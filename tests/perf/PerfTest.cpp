@@ -1,11 +1,14 @@
 // M10 performance and load tests (spec 12.1, 12.2, 13.5). Each test prints what it measured, so CI logs show the
 // trend, and fails when a budget is broken. Budgets grow under sanitizers and on CI machines (see budget()).
+#include <algorithm>
 #include <filesystem>
+#include <fstream>
 #include <mutex>
 #include <thread>
 
 #include <QApplication>
 #include <QElapsedTimer>
+#include <QEventLoop>
 #include <QLineEdit>
 #include <QListView>
 #include <QPushButton>
@@ -13,6 +16,7 @@
 #include <QTest>
 
 #include "od/core/events/EventBus.hpp"
+#include "od/core/providers/MockProvider.hpp"
 #include "od/infra/db/ActivityRepository.hpp"
 #include "od/infra/db/ConversationRepository.hpp"
 #include "od/infra/db/Database.hpp"
@@ -22,6 +26,7 @@
 #include "od/ui/projects/ProjectPages.hpp"
 
 #include "AppContext.hpp"
+#include "ChatController.hpp"
 #include "ProjectsManager.hpp"
 #include "Shell.hpp"
 #include "UiWatchdog.hpp"
@@ -53,6 +58,18 @@ qint64 budget(qint64 specMs) {
   if (!qEnvironmentVariableIsEmpty("CI")) f *= 3;
   if (underSanitizer()) f *= 5;
   return specMs * f;
+}
+
+std::int64_t residentBytes() {
+#if defined(__linux__)
+  std::ifstream statm("/proc/self/statm");
+  std::int64_t pages = 0;
+  std::int64_t resident = 0;
+  statm >> pages >> resident;
+  return resident * 4096;
+#else
+  return -1;
+#endif
 }
 
 template <typename Pred>
@@ -141,6 +158,70 @@ class PerfTest : public QObject {
     const qint64 ms = t.elapsed();
     qInfo("cold start: %lld ms (budget %lld)", ms, budget(1500));
     QVERIFY(ms <= budget(1500));
+  }
+  // Acceptance 9: memory in idle <= 200 MB (Linux; spec assumption 13 allows +30 % on CI).
+  void idleMemory() {
+#if !defined(__linux__)
+    QSKIP("RSS is read from /proc");
+#endif
+    if (underSanitizer()) {
+      QSKIP("sanitizers inflate memory");
+    }
+    od::app::Shell shell(*ctx_);
+    shell.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&shell.window()));
+    QTest::qWait(1000);
+    const std::int64_t mb = residentBytes() / (1024 * 1024);
+    const std::int64_t limit = qEnvironmentVariableIsEmpty("CI") ? 200 : 260;
+    qInfo("idle memory: %lld MB (budget %lld)", static_cast<long long>(mb), static_cast<long long>(limit));
+    QVERIFY(mb <= limit);
+  }
+
+  // Acceptance 7: while an answer streams into the chat, the GUI loop runs a 4 ms probe less than 16 ms late in
+  // the 99th percentile.
+  void streamingKeepsTheLoopResponsive() {
+    od::app::Shell shell(*ctx_);
+    shell.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&shell.window()));
+    std::string text;
+    for (int i = 0; i < 400; ++i) {
+      text += "Odsek " + std::to_string(i) + ": **tučné**, `kód` a [odkaz](https://example.org).\n\n";
+    }
+    od::core::providers::MockProvider mock(
+        nlohmann::json{{"intervalMs", 1},
+                       {"chunkChars", 6},
+                       {"responses", nlohmann::json::array({{{"steps", nlohmann::json::array({{{"text", text}}})}}})}});
+    shell.chat().setProvider(&mock, "mock-1");
+    std::vector<qint64> lateUs;
+    QElapsedTimer clock;
+    clock.start();
+    qint64 due = -1;
+    QTimer probe;
+    probe.setTimerType(Qt::PreciseTimer);
+    probe.setInterval(4);
+    connect(&probe, &QTimer::timeout, this, [&] {
+      const qint64 now = clock.nsecsElapsed() / 1000;
+      if (due >= 0) {
+        lateUs.push_back(std::max<qint64>(0, now - due));
+      }
+      due = now + 4000;
+    });
+    probe.start();
+    // A real event loop: QTest::qWaitFor sleeps between rounds, which would count as lateness.
+    QEventLoop loop;
+    connect(&shell.chat(), &od::app::ChatController::generatingChanged, &loop, [&loop](bool on) {
+      if (!on) loop.quit();
+    });
+    QTimer::singleShot(120000, &loop, &QEventLoop::quit);
+    shell.chat().sendUserMessage(QStringLiteral("Napíš dlhú odpoveď"));
+    loop.exec();
+    probe.stop();
+    QVERIFY(!shell.chat().isGenerating());
+    QVERIFY(lateUs.size() > 50);
+    std::sort(lateUs.begin(), lateUs.end());
+    const qint64 p99 = lateUs[lateUs.size() * 99 / 100];
+    qInfo("streaming: %zu probes, p99 lateness %lld us (budget %lld ms)", lateUs.size(), p99, budget(16));
+    QVERIFY(p99 <= budget(16) * 1000);
   }
 
   // Spec 12.1 and 13.5: a project with 100k events opens to its overview within 1 s, and the timeline scrolls

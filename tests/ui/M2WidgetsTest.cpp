@@ -13,6 +13,7 @@
 #include "od/ui/MainWindow.hpp"
 #include "od/ui/Sidebar.hpp"
 #include "od/ui/agents/AgentDialogs.hpp"
+#include "od/ui/chat/ChatView.hpp"
 #include "od/ui/chat/Composer.hpp"
 #include "od/ui/markdown/CodeTokenizer.hpp"
 #include "od/ui/markdown/MarkdownRenderer.hpp"
@@ -64,6 +65,23 @@ class M2WidgetsTest : public QObject {
   Q_OBJECT
 
  private slots:
+  // A streaming answer is rendered in segments (acceptance 7); the split must not change what is shown.
+  void markdownSegmentsKeepBlocksWhole() {
+    using od::ui::markdownSegments;
+    const QString text = QStringLiteral(
+        "# Title\n\nFirst paragraph.\n\n```cpp\nint a;\n\nint b;\n```\n\n- item\n\n  continuation\n\n"
+        "    indented code\n\nLast");
+    const QStringList parts = markdownSegments(text);
+    QCOMPARE(parts.join(QStringLiteral("\n")), text);  // nothing lost, nothing added
+    QCOMPARE(parts.size(), 5);
+    QCOMPARE(parts[0], QStringLiteral("# Title\n"));
+    QVERIFY(parts[2].contains(QStringLiteral("int a;\n\nint b;")));  // fenced code stays whole
+    QVERIFY(parts[3].contains(QStringLiteral("continuation")));      // list continuation stays with its item
+    QVERIFY(parts[3].contains(QStringLiteral("indented code")));
+    QCOMPARE(parts[4], QStringLiteral("Last"));
+    QCOMPARE(markdownSegments(QString()).size(), 1);
+  }
+
   // --- Theme ---------------------------------------------------------------
   void themeContrastMeetsWcagAA() {
     for (const bool dark : {false, true}) {
