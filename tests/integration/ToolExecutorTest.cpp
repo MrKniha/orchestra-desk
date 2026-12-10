@@ -1,3 +1,4 @@
+#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <memory>
@@ -273,5 +274,16 @@ class ToolExecutorTest : public QObject {
   }
 };
 
-QTEST_GUILESS_MAIN(ToolExecutorTest)
+int main(int argc, char** argv) {
+  // Unbuffered, so a crash still leaves the log of the tests that ran (MSVC buffers a piped stdout fully).
+  std::setvbuf(stdout, nullptr, _IONBF, 0);
+  QCoreApplication app(argc, argv);
+  ToolExecutorTest test;
+  try {
+    return QTest::qExec(&test, argc, argv);
+  } catch (const std::exception& e) {
+    std::fprintf(stderr, "uncaught exception: %s\n", e.what());
+    return 1;
+  }
+}
 #include "ToolExecutorTest.moc"

@@ -35,7 +35,12 @@ struct SandboxTest : ::testing::Test {
     if (!sandbox->available()) {
       GTEST_SKIP() << sandbox->name() << " is not available here";
     }
-    fs::remove_all(base);
+    // Windows releases a killed process's handles asynchronously, so the folder can stay locked for a moment.
+    std::error_code ec;
+    for (int i = 0; i < 50 && (fs::remove_all(base, ec), ec); ++i) {
+      std::this_thread::sleep_for(100ms);
+    }
+    ASSERT_FALSE(ec) << ec.message();
     fs::create_directories(ws);
     fs::create_directories(outside);
     std::ofstream(ws / "in.txt") << "inside";

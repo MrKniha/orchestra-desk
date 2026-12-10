@@ -43,7 +43,7 @@ class ActivityModel final : public QAbstractListModel {
   [[nodiscard]] bool canFetchMore(const QModelIndex& parent) const override;
   void fetchMore(const QModelIndex& parent) override;
 
-  [[nodiscard]] const core::events::ActivityEvent& event(int row) const {
+  [[nodiscard]] const core::events::ActivityEvent& eventAt(int row) const {
     return rows_.at(static_cast<std::size_t>(row));
   }
   [[nodiscard]] bool loading() const noexcept { return loading_; }

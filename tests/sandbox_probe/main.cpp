@@ -44,7 +44,24 @@ bool connectLocal(int port) {
   addr.sin_family = AF_INET;
   addr.sin_port = htons(static_cast<unsigned short>(port));
   addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+#ifdef _WIN32
+  // An app container drops loopback SYNs, and a blocking connect would wait ~20 s: give up after 3 s.
+  u_long nonBlocking = 1;
+  ioctlsocket(s, FIONBIO, &nonBlocking);
+  bool ok = connect(s, reinterpret_cast<sockaddr*>(&addr), sizeof addr) == 0;
+  if (!ok && WSAGetLastError() == WSAEWOULDBLOCK) {
+    fd_set writable;
+    fd_set failed;
+    FD_ZERO(&writable);
+    FD_ZERO(&failed);
+    FD_SET(s, &writable);
+    FD_SET(s, &failed);
+    timeval tv{3, 0};
+    ok = select(0, nullptr, &writable, &failed, &tv) > 0 && FD_ISSET(s, &writable);
+  }
+#else
   const bool ok = connect(s, reinterpret_cast<sockaddr*>(&addr), sizeof addr) == 0;
+#endif
 #ifdef _WIN32
   closesocket(s);
 #else
