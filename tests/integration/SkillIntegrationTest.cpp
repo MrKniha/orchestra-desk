@@ -1,4 +1,5 @@
 // Skills (spec 7, acceptance 13-15): imports, preview data, versions, tampering, tools and sandboxed scripts.
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 
@@ -36,7 +37,8 @@ void makeZip(const fs::path& zipPath, const std::vector<std::pair<std::string, s
   zip_t* z = zip_open(zipPath.string().c_str(), ZIP_CREATE | ZIP_TRUNCATE, &err);
   ASSERT_NE(z, nullptr);
   for (const auto& [name, data] : entries) {
-    auto* copy = new char[data.size()];
+    // libzip frees the buffer with free(), so it must come from malloc.
+    auto* copy = static_cast<char*>(std::malloc(data.size() ? data.size() : 1));
     std::copy(data.begin(), data.end(), copy);
     zip_source_t* src = zip_source_buffer(z, copy, data.size(), 1);
     ASSERT_GE(zip_file_add(z, name.c_str(), src, ZIP_FL_ENC_UTF_8 | ZIP_FL_OVERWRITE), 0);
