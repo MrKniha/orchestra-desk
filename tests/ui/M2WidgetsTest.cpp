@@ -1,5 +1,7 @@
 #include <QAbstractTextDocumentLayout>
+#include <QComboBox>
 #include <QImage>
+#include <QLabel>
 #include <QLineEdit>
 #include <QPainter>
 #include <QSignalSpy>
@@ -10,6 +12,7 @@
 
 #include "od/ui/MainWindow.hpp"
 #include "od/ui/Sidebar.hpp"
+#include "od/ui/agents/AgentDialogs.hpp"
 #include "od/ui/chat/Composer.hpp"
 #include "od/ui/markdown/CodeTokenizer.hpp"
 #include "od/ui/markdown/MarkdownRenderer.hpp"
@@ -281,6 +284,50 @@ class M2WidgetsTest : public QObject {
     QCOMPARE(changed.count(), 1);
     QCOMPARE(model.data(model.index(0), od::app::ChatModel::TextRole).toString(), QString(200, QChar(u'x')));
     model.appendDelta(QStringLiteral("missing"), QStringLiteral("y"));  // ignored, no crash
+  }
+
+  // Spec 10.2: the handoff preview shows the fields, rejects invalid edits, answers once; closing means "reject".
+  void handoffPreviewDialog() {
+    od::core::agents::HandoffPrompt h;
+    h.id = "h1";
+    h.fromAgent = "orchestrator";
+    h.role = "Author";
+    h.goal = "write report.md";
+    h.expectedOutput.doneCriteria = "report.md exists";
+    h.permissions.risks = {od::core::tools::RiskClass::Read, od::core::tools::RiskClass::Write};
+    auto* dialog = new od::ui::HandoffPreviewDialog(h, QString::fromStdString(h.render()));
+    QSignalSpy approved(dialog, &od::ui::HandoffPreviewDialog::approvedWithEdits);
+    QSignalSpy rejected(dialog, &od::ui::HandoffPreviewDialog::rejected);
+    auto* perms = dialog->findChild<QLabel*>(QStringLiteral("HandoffPermissions"));
+    QVERIFY(perms != nullptr);
+    QVERIFY(perms->text().contains(QStringLiteral("write")));
+    dialog->editor()->setPlainText(QStringLiteral("{ not json"));
+    dialog->approveEdited();
+    QCOMPARE(approved.count(), 0);
+    auto j = h.toJson();
+    j["goal"] = "write a shorter report";
+    dialog->editor()->setPlainText(QString::fromStdString(j.dump()));
+    dialog->approveEdited();
+    QCOMPARE(approved.count(), 1);
+    QCOMPARE(QString::fromStdString(approved[0][0].value<od::core::agents::HandoffPrompt>().goal),
+             QStringLiteral("write a shorter report"));
+    dialog->rejectHandoff();  // already answered: nothing more
+    QCOMPARE(rejected.count(), 0);
+
+    auto* second = new od::ui::HandoffPreviewDialog(h, QString::fromStdString(h.render()));
+    QSignalSpy rejected2(second, &od::ui::HandoffPreviewDialog::rejected);
+    second->show();
+    second->close();
+    QCOMPARE(rejected2.count(), 1);
+
+    auto* ask = new od::ui::UserQuestionDialog(QStringLiteral("Which format?"),
+                                               {QStringLiteral("PDF"), QStringLiteral("HTML")});
+    QSignalSpy answered(ask, &od::ui::UserQuestionDialog::answered);
+    ask->answerBox()->setCurrentIndex(1);
+    ask->answerWith(ask->answerBox()->currentText());
+    ask->answerWith(QStringLiteral("again"));
+    QCOMPARE(answered.count(), 1);
+    QCOMPARE(answered[0][0].toString(), QStringLiteral("HTML"));
   }
 };
 

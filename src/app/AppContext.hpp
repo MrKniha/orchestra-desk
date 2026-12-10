@@ -22,6 +22,7 @@
 #include "od/infra/sandbox/Sandbox.hpp"
 #include "od/infra/skills/SkillStore.hpp"
 
+#include "AgentManager.hpp"
 #include "McpManager.hpp"
 #include "ProjectsManager.hpp"
 
@@ -87,6 +88,18 @@ class AppContext {
   // Spec 11.5: stops running tools, denies pending prompts, cancels model streams, and logs it (event + audit).
   void killSwitch();
 
+  // Multi-agent orchestration (M8): one AgentManager per open project. GUI thread.
+  [[nodiscard]] AgentManager* agentManager(const std::string& projectId);
+  [[nodiscard]] std::vector<AgentManager*> agentManagers();
+  // Creates the project's manager from what it left behind (AgentManager::loadSnapshot). Replaces an old one.
+  AgentManager& startAgents(const ProjectSession& session, AgentManager::Snapshot snapshot);
+  void stopAgents(const std::string& projectId);
+  // Which provider serves agents of a model (empty = the active one), and the default model.
+  void setAgentModels(std::function<core::providers::IModelProvider*(const std::string&)> providerFor,
+                      std::function<std::string()> defaultModel);
+  // The audit sink tools use: a project's records go to its project.db.
+  [[nodiscard]] std::function<void(core::audit::AuditEntry)> auditSink();
+
  private:
   AppOptions options_;
   std::filesystem::path dataDir_;
@@ -115,6 +128,9 @@ class AppContext {
   std::atomic<bool> allowUnsandboxed_{false};  // read by tools on worker threads
   core::permissions::Policy globalPolicy_;
   std::map<std::string, core::projects::ProjectInfo> projectPolicies_;  // projects whose policy is installed
+  std::map<std::string, std::unique_ptr<AgentManager>> agents_;         // die before the executor
+  std::function<core::providers::IModelProvider*(const std::string&)> agentProvider_;
+  std::function<std::string()> agentModel_;
 };
 
 }  // namespace od::app

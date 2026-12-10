@@ -58,6 +58,13 @@ class ITool {
   // Does the work. Runs on a worker thread, only after permission was granted.
   [[nodiscard]] virtual ToolResult execute(const ToolContext& context, const nlohmann::json& args,
                                            const PreparedCall& prepared) = 0;
+  // Tools that coordinate state owned by the GUI thread (orchestrator tools, M8) run there instead of on a worker
+  // and answer later through `done`. Default: false, execute() runs on a worker thread.
+  [[nodiscard]] virtual bool isAsync() const { return false; }
+  virtual void executeAsync(const ToolContext& /*context*/, const nlohmann::json& /*args*/,
+                            const PreparedCall& /*prepared*/, std::function<void(ToolResult)> done) {
+    done(ToolResult{false, "not an asynchronous tool", nlohmann::json::object(), false});
+  }
 };
 
 // Model APIs allow only [a-zA-Z0-9_-] in tool names, so "fs.read" is offered as "fs_read".

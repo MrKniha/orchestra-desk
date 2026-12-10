@@ -59,6 +59,8 @@ struct ProjectOverviewData {
   int maxParallelTasks = 0;
   QStringList mcpServers;
   QStringList skills;
+  QStringList agents;            // "name – state – task", one per agent (M8)
+  bool schedulerHalted = false;  // the project's kill switch stopped it
 };
 
 class ProjectOverviewPage final : public QWidget {
@@ -71,10 +73,14 @@ class ProjectOverviewPage final : public QWidget {
   [[nodiscard]] QLabel* card(const QString& objectName) const;
   [[nodiscard]] QPushButton* approveButton() const noexcept { return approve_; }
   [[nodiscard]] QPushButton* denyButton() const noexcept { return deny_; }
+  [[nodiscard]] QPushButton* killButton() const noexcept { return kill_; }
+  [[nodiscard]] QPushButton* resumeButton() const noexcept { return resume_; }
 
  signals:
   void approveRequested();  // the request shown first, once
   void denyRequested();
+  void killRequested();    // spec 11.5: stop every agent of this project
+  void resumeRequested();  // let the scheduler start tasks again after a kill
   void artifactsRequested();
   void timelineRequested();
 
@@ -89,6 +95,8 @@ class ProjectOverviewPage final : public QWidget {
   QLabel* connections_;
   QPushButton* approve_;
   QPushButton* deny_;
+  QPushButton* kill_;
+  QPushButton* resume_;
 };
 
 // Versioned artifacts (spec 9.2): list, versions with provenance, content, diff and restore.

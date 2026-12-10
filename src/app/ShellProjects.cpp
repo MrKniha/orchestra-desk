@@ -1,5 +1,7 @@
 // Projects in the shell (spec 5.2.4, 5.8, 9.1, 9.2): sidebar section, wizard, project view, artifacts, settings,
 // export and import. Store calls do file I/O, so they run on the pool and report back through an Inbox.
+#include <future>
+#include <optional>
 #include <set>
 
 #include <QDateTime>
@@ -22,6 +24,7 @@
 #include "od/ui/projects/ProjectPages.hpp"
 
 #include "ActivityModel.hpp"
+#include "AgentManager.hpp"
 #include "AppContext.hpp"
 #include "ChatController.hpp"
 #include "Shell.hpp"
@@ -69,8 +72,8 @@ struct OverviewRead {
 }  // namespace
 
 std::function<bool(const core::tools::ITool&)> Shell::globalToolFilter() {
-  // artifact.save needs a project.
-  return [](const core::tools::ITool& t) { return t.name() != "artifact.save"; };
+  // artifact.save and the orchestrator tools need a project.
+  return [](const core::tools::ITool& t) { return t.name() != "artifact.save" && t.source() != "orchestrator"; };
 }
 
 void Shell::wireProjects() {
@@ -252,9 +255,37 @@ void Shell::openProject(const QString& id) {
     return;
   }
   auto& projects = context_.projects();
+  struct Opened {
+    std::shared_ptr<ProjectSession> session;
+    std::optional<AgentManager::Snapshot> agents;  // set when its AgentManager has to be created
+  };
+  const bool needAgents = context_.agentManager(id.toStdString()) == nullptr;
   offThread(
-      this, [&projects, id] { return projects.open(id.toStdString()); },
-      [this](std::shared_ptr<ProjectSession> s) { activateProject(std::move(s)); },
+      this,
+      [&projects, id, needAgents, now = context_.clock().wallTimeUs()] {
+        Opened o;
+        o.session = projects.open(id.toStdString());
+        if (needAgents) {
+          // Unfinished work comes back paused (spec 9.5); this writes, so it runs on the project's writer thread.
+          auto promise = std::make_shared<std::promise<AgentManager::Snapshot>>();
+          auto future = promise->get_future();
+          o.session->writer->post([promise, now](infra::db::Database& db) {
+            try {
+              promise->set_value(AgentManager::loadSnapshot(db, now));
+            } catch (...) {
+              promise->set_exception(std::current_exception());
+            }
+          });
+          o.agents = future.get();
+        }
+        return o;
+      },
+      [this](Opened o) {
+        if (o.agents && context_.agentManager(o.session->info.id) == nullptr) {
+          attachAgents(context_.startAgents(*o.session, std::move(*o.agents)));
+        }
+        activateProject(std::move(o.session));
+      },
       [this](const QString& e) { window_->showNotice(tr("Project not opened: %1").arg(e), 15000); });
 }
 
@@ -329,6 +360,9 @@ void Shell::changeProject(const QString& id, std::function<void(ProjectInfo&)> c
     return;
   }
   change(*current);
+  if (current->archived) {
+    context_.stopAgents(current->id);  // an archived project runs nothing
+  }
   auto& projects = context_.projects();
   offThread(
       this,
@@ -350,6 +384,10 @@ void Shell::projectChanged(const ProjectInfo& p) {
   }
   active_->info = p;
   context_.applyProjectPolicy(p);
+  if (auto* m = context_.agentManager(p.id)) {
+    m->setProject(p);
+    m->setToolFilter(projectToolFilter(p));
+  }
   chat_->updateScope(projectToolContext(p), projectToolFilter(p), p.instructions);
   applyProjectSkills();
   window_->showProject(q(p.name));
@@ -362,6 +400,7 @@ void Shell::deleteProject(const QString& id) {
   if (active_ && q(active_->info.id) == id) {
     closeProject();
   }
+  context_.stopAgents(id.toStdString());
   auto& projects = context_.projects();
   offThread(
       this,
@@ -494,8 +533,16 @@ void Shell::refreshOverview() {
         d.maxAgents = info.limits.maxAgents;
         d.maxParallelTasks = info.limits.maxParallelTasks;
         d.maxTokensPerAgent = info.limits.maxTokensPerAgent;
-        d.activeAgents = chat_->isGenerating() ? 1 : 0;  // the chat assistant; agents come with M8
-        d.runningTasks = d.activeAgents;
+        d.activeAgents = chat_->isGenerating() ? 1 : 0;  // the chat assistant (orchestrator)
+        if (auto* m = context_.agentManager(info.id)) {
+          d.activeAgents += static_cast<int>(m->activeAgents());
+          d.runningTasks = static_cast<int>(m->runningTasks());
+          d.schedulerHalted = m->schedulerHalted();
+          for (const auto& a : m->agents()) {
+            if (core::agents::isTerminal(a.state) && d.agents.size() >= 8) continue;
+            d.agents << tr("%1 – %2").arg(q(a.name), q(std::string(core::agents::toString(a.state))));
+          }
+        }
         for (const auto& a : r.artifacts) {
           d.artifacts << tr("%1 · v%2").arg(q(a.name)).arg(a.currentVersion);
         }

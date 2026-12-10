@@ -1,5 +1,9 @@
 #include "od/core/tools/ToolExecutor.hpp"
 
+#include <utility>
+
+#include <QPointer>
+
 #include "od/core/util/Inbox.hpp"
 
 namespace od::core::tools {
@@ -54,6 +58,8 @@ struct ToolExecutor::Run {
   std::string callEventId;
   std::int64_t startedUs = 0;
   bool stopAgent = false;
+  bool finished = false;
+  std::string promptId;  // while a prompt is open
   std::atomic<bool> cancel{false};
 };
 
@@ -83,6 +89,14 @@ void ToolExecutor::setProjectPolicy(const std::string& projectId, permissions::P
 
 void ToolExecutor::clearProjectPolicy(const std::string& projectId) {
   projectPolicies_.erase(projectId);
+}
+
+void ToolExecutor::setAgentPolicies(const std::string& agentId, std::vector<permissions::Policy> chain) {
+  agentPolicies_[agentId] = std::move(chain);
+}
+
+void ToolExecutor::clearAgentPolicies(const std::string& agentId) {
+  agentPolicies_.erase(agentId);
 }
 
 void ToolExecutor::setPrompter(IPermissionPrompter* prompter) {
@@ -179,8 +193,11 @@ void ToolExecutor::decide(const std::shared_ptr<Run>& r) {
   q.tainted = r->tainted;
   r->request = q;
   const auto project = projectPolicies_.find(q.projectId);
-  permissions::Verdict v =
-      permissions::decide(project != projectPolicies_.end() ? project->second : policy_, grants_, q);
+  std::vector<const permissions::Policy*> policies{project != projectPolicies_.end() ? &project->second : &policy_};
+  if (const auto agent = agentPolicies_.find(q.agentId); agent != agentPolicies_.end()) {
+    for (const auto& p2 : agent->second) policies.push_back(&p2);
+  }
+  permissions::Verdict v = permissions::decideAll(policies, grants_, q);
   if (p.alwaysAsk && v.decision == Decision::Allow) {
     v = {Decision::Ask, p.askReason.empty() ? std::string("this tool always asks") : p.askReason};
   }
@@ -226,12 +243,17 @@ void ToolExecutor::decide(const std::shared_ptr<Run>& r) {
   prompt.request = q;
   prompt.verdictReason = v.reason;
   prompt.agentGrantAllowed = !p.alwaysAsk && !q.agentId.empty() && permissions::canGrantForAgent(p.risk, p.sandboxed);
+  r->promptId = prompt.id;
   const auto inbox = util::Inbox::of(this);
   prompter_->ask(prompt,
                  [this, r, inbox](PromptAnswer answer) { inbox.post([this, r, answer] { answered(r, answer); }); });
 }
 
 void ToolExecutor::answered(const std::shared_ptr<Run>& r, PromptAnswer answer) {
+  r->promptId.clear();
+  if (r->finished) {
+    return;
+  }
   const bool allowed =
       answer == PromptAnswer::AllowOnce || answer == PromptAnswer::AllowTask || answer == PromptAnswer::AllowAgent;
   std::string source = "user";
@@ -273,6 +295,15 @@ void ToolExecutor::answered(const std::shared_ptr<Run>& r, PromptAnswer answer) 
 }
 
 void ToolExecutor::execute(const std::shared_ptr<Run>& r) {
+  if (r->tool->isAsync()) {
+    QPointer<ToolExecutor> self(this);
+    r->tool->executeAsync(r->context, r->call.arguments, r->prepared, [self, r](ToolResult result) {
+      if (self && !r->finished) {
+        self->finish(r, std::move(result));
+      }
+    });
+    return;
+  }
   const auto inbox = util::Inbox::of(this);
   pool_.start([this, r, inbox] {
     ToolResult result;
@@ -289,6 +320,10 @@ void ToolExecutor::execute(const std::shared_ptr<Run>& r) {
 }
 
 void ToolExecutor::finish(const std::shared_ptr<Run>& r, ToolResult result) {
+  if (r->finished) {
+    return;
+  }
+  r->finished = true;
   running_.erase(r);
   const auto durationMs = (clock_.monotonicTimeUs() - r->startedUs) / 1000;
   const bool cancelled = r->cancel.load();
@@ -329,6 +364,19 @@ void ToolExecutor::finish(const std::shared_ptr<Run>& r, ToolResult result) {
   writeAudit(*r, "tool_call", r->decision, r->decisionSource, outcome);
   if (r->done) {
     r->done(result, r->stopAgent);
+  }
+}
+
+void ToolExecutor::cancelWhere(const std::function<bool(const ToolContext&)>& match) {
+  std::vector<std::string> prompts;
+  for (const auto& r : running_) {
+    if (match(r->context)) {
+      r->cancel = true;
+      if (!r->promptId.empty()) prompts.push_back(std::exchange(r->promptId, std::string()));
+    }
+  }
+  if (prompter_ != nullptr) {
+    for (const auto& id : prompts) prompter_->cancel(id);
   }
 }
 

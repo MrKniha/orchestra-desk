@@ -43,6 +43,7 @@ struct ProjectInfo {
   std::string permissionTemplate;                  // standard | read-only | ask-all
   nlohmann::json rules = nlohmann::json::array();  // project permission rules (same format as security.rules)
   bool trustTaintedContext = false;
+  std::string handoffPreview = "when_permissions_expand";  // spec 10.2: always | when_permissions_expand | never
   ProjectLimits limits;
   std::vector<std::string> skills;      // global skills enabled in this project
   std::vector<std::string> mcpServers;  // global MCP servers enabled in this project

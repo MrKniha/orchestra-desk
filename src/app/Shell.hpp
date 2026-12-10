@@ -25,7 +25,10 @@ class ThemeManager;
 namespace od::app {
 
 class ActivityModel;
+class AgentManager;
 class AppContext;
+class IHandoffApprover;
+class IUserAsker;
 class ChatController;
 class ProviderService;
 struct ProjectSession;
@@ -65,6 +68,9 @@ class Shell final : public QObject {
 
  private:
   void wireProjects();
+  void wireAgents();
+  void attachAgents(AgentManager& manager);
+  void detachAgents();
   void refreshProjects();
   void activateProject(std::shared_ptr<ProjectSession> session);
   void showPendingTab();
@@ -95,7 +101,9 @@ class Shell final : public QObject {
   std::shared_ptr<ProjectSession> active_;      // the open project; its storage outlives the chat's use of it
   std::unique_ptr<ActivityModel> projectActivity_;
   QTimer* overviewTimer_ = nullptr;
-  int pendingTab_ = 0;  // tab to show once the opening project is ready
+  int pendingTab_ = 0;                          // tab to show once the opening project is ready
+  std::unique_ptr<IHandoffApprover> approver_;  // handoff previews (spec 10.2)
+  std::unique_ptr<IUserAsker> asker_;           // user.ask
 };
 
 }  // namespace od::app

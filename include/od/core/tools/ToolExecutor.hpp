@@ -37,6 +37,8 @@ class IPermissionPrompter {
   virtual ~IPermissionPrompter() = default;
   virtual void ask(const PermissionPrompt& prompt, std::function<void(PromptAnswer)> answer) = 0;
   virtual void cancelAll() = 0;  // pending prompts answer Deny (kill switch)
+  // One pending prompt answers Deny (kill switch for a project or an agent). Unknown ids are ignored.
+  virtual void cancel(const std::string& /*promptId*/) {}
 };
 
 // One pipeline for every tool call (spec 4.3 module 6): prepare → permission (allow/ask/deny) → execute on a worker
@@ -59,11 +61,16 @@ class ToolExecutor final : public QObject {
   // Calls whose context names this project are decided by its policy (its roots and rules) instead (spec 9.1).
   void setProjectPolicy(const std::string& projectId, permissions::Policy policy);
   void clearProjectPolicy(const std::string& projectId);
+  // Spec 11.2 inheritance: calls of this agent must pass every policy in `chain` too (its own and its ancestors').
+  void setAgentPolicies(const std::string& agentId, std::vector<permissions::Policy> chain);
+  void clearAgentPolicies(const std::string& agentId);
   void setPrompter(IPermissionPrompter* prompter);
 
   void run(ToolCall call, ToolContext context, bool tainted, Done done);
   // Kill switch: cancels running tools and denies pending prompts.
   void cancelAll();
+  // Cancels the calls whose context matches (a project, an agent and its subagents) and denies their prompts.
+  void cancelWhere(const std::function<bool(const ToolContext&)>& match);
   [[nodiscard]] std::size_t running() const { return running_.size(); }
   [[nodiscard]] const std::vector<permissions::Grant>& grants() const { return grants_; }
 
@@ -84,6 +91,7 @@ class ToolExecutor final : public QObject {
   IPermissionPrompter* prompter_ = nullptr;
   permissions::Policy policy_;
   std::map<std::string, permissions::Policy> projectPolicies_;
+  std::map<std::string, std::vector<permissions::Policy>> agentPolicies_;
   std::vector<permissions::Grant> grants_;
   std::set<std::shared_ptr<Run>> running_;
   QThreadPool pool_;
