@@ -1,5 +1,7 @@
 #include "od/core/util/Inbox.hpp"
 
+#include <mutex>
+
 #include <QMetaObject>
 #include <QThread>
 
@@ -61,6 +63,11 @@ void Inbox::drain() {
   for (auto& fn : batch) {
     fn();
   }
+}
+
+void handoffFence() {
+  static std::mutex fence;
+  const std::lock_guard guard(fence);
 }
 
 }  // namespace od::core::util

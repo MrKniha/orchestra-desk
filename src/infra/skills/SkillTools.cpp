@@ -49,9 +49,15 @@ json schema(json properties, std::vector<std::string> required) {
 }
 
 // The usable skill named in the arguments, or an error in `p`.
-std::optional<InstalledSkill> usable(const SkillStore& store, const json& args, PreparedCall& p) {
+std::optional<InstalledSkill> usable(const SkillToolsConfig& c, const ToolContext& context, const json& args,
+                                     PreparedCall& p) {
+  const SkillStore& store = *c.store;
   const auto name = str(args, "name");
   auto s = store.find(name);
+  if (s && c.allowedIn && !c.allowedIn(context.projectId, name)) {
+    p.error = "skill '" + name + "' is not enabled in this project";
+    return std::nullopt;
+  }
   if (!s) {
     p.error = "no skill named '" + name + "' is installed";
   } else if (!s->enabled) {
@@ -108,10 +114,10 @@ class SkillLoad final : public ITool {
     return "Load the full instructions (SKILL.md) of an available skill before using it.";
   }
   [[nodiscard]] json inputSchema() const override { return schema({{"name", {{"type", "string"}}}}, {"name"}); }
-  [[nodiscard]] PreparedCall prepare(const ToolContext&, const json& args) const override {
+  [[nodiscard]] PreparedCall prepare(const ToolContext& context, const json& args) const override {
     PreparedCall p;
     p.risk = RiskClass::Read;
-    const auto s = usable(*c_.store, args, p);
+    const auto s = usable(c_, context, args, p);
     if (!s) {
       return p;
     }
@@ -119,9 +125,9 @@ class SkillLoad final : public ITool {
     p.summary = "Load skill " + s->name + " " + s->activeVersion;
     return p;
   }
-  ToolResult execute(const ToolContext&, const json& args, const PreparedCall&) override {
+  ToolResult execute(const ToolContext& context, const json& args, const PreparedCall&) override {
     PreparedCall p;
-    const auto s = usable(*c_.store, args, p);
+    const auto s = usable(c_, context, args, p);
     if (!s) {
       return {false, p.error, json::object(), false};
     }
@@ -156,10 +162,10 @@ class SkillReadFile final : public ITool {
   [[nodiscard]] json inputSchema() const override {
     return schema({{"name", {{"type", "string"}}}, {"path", {{"type", "string"}}}}, {"name", "path"});
   }
-  [[nodiscard]] PreparedCall prepare(const ToolContext&, const json& args) const override {
+  [[nodiscard]] PreparedCall prepare(const ToolContext& context, const json& args) const override {
     PreparedCall p;
     p.risk = RiskClass::Read;
-    const auto s = usable(*c_.store, args, p);
+    const auto s = usable(c_, context, args, p);
     if (!s) {
       return p;
     }
@@ -209,7 +215,7 @@ class SkillRunScript final : public ITool {
   [[nodiscard]] PreparedCall prepare(const ToolContext& ctx, const json& args) const override {
     PreparedCall p;
     p.risk = RiskClass::Execute;
-    const auto s = usable(*c_.store, args, p);
+    const auto s = usable(c_, ctx, args, p);
     if (!s) {
       return p;
     }
@@ -346,10 +352,14 @@ void registerSkillTools(core::tools::ToolRegistry& registry, const SkillToolsCon
 }
 
 std::string skillCatalog(const SkillStore& store) {
+  return skillCatalog(store, [](const std::string&) { return true; });
+}
+
+std::string skillCatalog(const SkillStore& store, const std::function<bool(const std::string&)>& include) {
   std::string out;
   const auto problems = store.dependencyProblems();
   for (const auto& s : store.list()) {
-    if (!s.enabled || s.changed) {
+    if (!s.enabled || s.changed || !include(s.name)) {
       continue;
     }
     const bool broken = std::any_of(problems.begin(), problems.end(),

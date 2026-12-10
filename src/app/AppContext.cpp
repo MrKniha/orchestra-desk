@@ -74,11 +74,31 @@ AppContext::AppContext(AppOptions options)
       [logger = logger_](const std::string& error) { logger->error("{}", error); });
   dbReader_ = std::make_unique<infra::db::DbReadPool>(appDbPath());
 
+  // Projects (spec 9.2): <Documents>/OrchestraDesk/Projects unless projects.root says otherwise; with an explicit
+  // data folder (portable runs, tests) they stay inside it.
+  projectsRoot_ = config_->get<std::string>("/projects/root");
+  if (projectsRoot_.empty()) {
+    projectsRoot_ =
+        options_.dataDir.empty()
+            ? std::filesystem::path(QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation).toStdString()) /
+                  "OrchestraDesk" / "Projects"
+            : dataDir_ / "Projects";
+  }
+  projects_ = std::make_unique<ProjectsManager>(
+      dataDir_ / "projects.json", projectsRoot_,
+      [logger = logger_](const std::string& error) { logger->error("project db: {}", error); });
+  for (const auto& problem : projects_->store().problems()) {
+    logger_->warn("project {}", problem);
+  }
+
   auto redactor = std::make_shared<const infra::logging::Redactor>();
   eventBus_ = std::make_unique<core::events::EventBus>(
       clock_, *ids_, [redactor](std::string_view text) { return redactor->redact(text); });
-  eventBus_->addSink([writer = dbWriter_.get()](const core::events::ActivityEvent& event) {
-    writer->post([event](infra::db::Database& db) { infra::db::ActivityRepository::insert(db, event); });
+  eventBus_->addSink([writer = dbWriter_.get(), projects = projects_.get()](const core::events::ActivityEvent& event) {
+    const auto project = projects->writerFor(event.projectId);
+    (project ? project.get() : writer)->post([event](infra::db::Database& db) {
+      infra::db::ActivityRepository::insert(db, event);
+    });
   });
 
   // Model providers (spec 6). API keys are loaded from the keychain later by the app shell.
@@ -142,13 +162,24 @@ AppContext::AppContext(AppOptions options)
            a.paramsJson = nlohmann::json{{"detail", detail}}.dump();
            a.result = "ok";
            writer->post([a = std::move(a)](infra::db::Database& db) { infra::db::AuditRepository::append(db, a); });
+         },
+         [projects = projects_.get()](const std::string& projectId, const std::string& skill) {
+           if (projectId == "global" || projectId.empty()) {
+             return true;
+           }
+           const auto s = projects->session(projectId);
+           return s && std::find(s->info.skills.begin(), s->info.skills.end(), skill) != s->info.skills.end();
          }});
   }
+  registerArtifactTool(*tools_, *projects_, *eventBus_, clock_, *ids_);
   toolExecutor_ = std::make_unique<core::tools::ToolExecutor>(
       *tools_, *eventBus_, clock_,
-      [writer = dbWriter_.get()](core::audit::AuditEntry entry) {
-        writer->post(
-            [entry = std::move(entry)](infra::db::Database& db) { infra::db::AuditRepository::append(db, entry); });
+      [writer = dbWriter_.get(), projects = projects_.get()](core::audit::AuditEntry entry) {
+        // Each project's chain lives in its own project.db (spec 9.1).
+        const auto project = projects->writerFor(entry.projectId);
+        (project ? project.get() : writer)->post([entry = std::move(entry)](infra::db::Database& db) {
+          infra::db::AuditRepository::append(db, entry);
+        });
       },
       [redactor](std::string_view text) { return redactor->redact(text); });
   McpManager::Deps mcp;
@@ -195,6 +226,11 @@ void AppContext::killSwitch() {
   dbWriter_->post([a = std::move(a)](infra::db::Database& db) { infra::db::AuditRepository::append(db, a); });
 }
 
+void AppContext::applyProjectPolicy(const core::projects::ProjectInfo& project) {
+  projectPolicies_[project.id] = project;
+  toolExecutor_->setProjectPolicy(project.id, projectPolicy(project, globalPolicy_));
+}
+
 void AppContext::applySecurityConfig() {
   const auto& sec = config_->effective()["security"];
   std::filesystem::path workspace = sec.value("workspace", "");
@@ -218,7 +254,11 @@ void AppContext::applySecurityConfig() {
   policy.rules = core::permissions::globalRulesFromJson(sec.value("rules", nlohmann::json::array()));
   policy.trustTaintedContext = sec.value("trustTaintedContext", false);
   allowUnsandboxed_ = sec.value("allowUnsandboxedExecution", false);
+  globalPolicy_ = policy;
   toolExecutor_->setPolicy(std::move(policy));
+  for (const auto& [id, project] : projectPolicies_) {
+    toolExecutor_->setProjectPolicy(id, projectPolicy(project, globalPolicy_));
+  }
   if (mcp_) {
     // Each MCP server's working directory and the roots it is told about (spec 8.1.4).
     mcp_->setRoots({workspace.string()});
@@ -232,6 +272,7 @@ AppContext::~AppContext() {
   providers_.reset();     // cancels streams
   httpClient_.reset();    // stops the network thread
   eventBus_.reset();
+  projects_.reset();  // drains project writes
   dbReader_.reset();  // waits for running queries
   dbWriter_.reset();  // drains pending writes
   if (logger_) {

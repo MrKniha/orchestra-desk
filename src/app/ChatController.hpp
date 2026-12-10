@@ -44,6 +44,22 @@ class ChatController final : public QObject {
   void setGenerationOptions(GenerationOptions options) { options_ = std::move(options); }
   [[nodiscard]] bool isGenerating() const noexcept { return gen_.has_value(); }
 
+  // Where chats live (M7): standalone chats in app.db, or one project's chats in its project.db with its tools,
+  // tool filter and instructions. Stops a running generation first. The writer and reader must outlive their use here.
+  struct Scope {
+    std::string projectId;  // empty = standalone chats
+    infra::db::DbWriteQueue* writer = nullptr;
+    infra::db::DbReadPool* reader = nullptr;
+    core::tools::ToolContext tools;
+    std::function<bool(const core::tools::ITool&)> toolFilter;  // empty = every tool
+    std::string instructions;                                   // project instructions, after the system prompt
+  };
+  void setScope(Scope scope);
+  // New project settings without leaving the open conversation (tools, tool filter and instructions only).
+  void updateScope(core::tools::ToolContext tools, std::function<bool(const core::tools::ITool&)> toolFilter,
+                   std::string instructions);
+  [[nodiscard]] std::string projectId() const { return project_.value_or(std::string()); }
+
   // Tools offered to tool-capable models (M4). nullptr executor = no tools. The registry must outlive this object.
   void setTools(core::tools::ToolExecutor* executor, const core::tools::ToolRegistry* registry,
                 core::tools::ToolContext context);
@@ -88,8 +104,10 @@ class ChatController final : public QObject {
   void touch(const std::string& conversationId, std::int64_t nowUs);
   [[nodiscard]] std::optional<core::chat::ConversationSummary> summary(const std::string& id) const;
 
-  infra::db::DbWriteQueue& writer_;
-  infra::db::DbReadPool& reader_;
+  infra::db::DbWriteQueue* writer_;
+  infra::db::DbReadPool* reader_;
+  std::optional<std::string> project_;
+  quint64 scopeSerial_ = 0;  // drops conversation lists read for a previous scope
   core::events::EventBus& bus_;
   const core::util::IClock& clock_;
   core::util::UuidV7Generator& ids_;
@@ -125,7 +143,9 @@ class ChatController final : public QObject {
   core::tools::ToolExecutor* executor_ = nullptr;
   const core::tools::ToolRegistry* registry_ = nullptr;
   core::tools::ToolContext toolContext_;
-  std::set<QString> tainted_;  // shortcut: in memory only; a restart forgets taint, persist it with projects (M7)
+  std::set<QString> tainted_;  // shortcut: in memory only; a restart forgets taint, persist it with agent state (M8)
+  std::function<bool(const core::tools::ITool&)> toolFilter_;
+  std::string instructions_;
   std::function<std::string()> systemContext_;
 };
 

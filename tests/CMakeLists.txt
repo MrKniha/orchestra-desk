@@ -95,3 +95,8 @@ target_link_libraries(od_skill_tests PRIVATE od::infra od::core libzip::zip GTes
 target_compile_definitions(od_skill_tests PRIVATE OD_SANDBOX_PROBE="$<TARGET_FILE:od_sandbox_probe>")
 add_dependencies(od_skill_tests od_sandbox_probe)
 add_test(NAME integration.Skills COMMAND od_skill_tests)
+
+# Projects (spec 9.1, 9.2): storage, artifacts, .odproj export/import, routing of events and audit.
+add_executable(od_project_tests integration/ProjectIntegrationTest.cpp)
+target_link_libraries(od_project_tests PRIVATE od::app od::infra od::core GTest::gtest GTest::gtest_main od::options)
+add_test(NAME integration.Projects COMMAND od_project_tests)

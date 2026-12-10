@@ -113,7 +113,7 @@ jobs:
       - name: Fuzz
         if: ${{ matrix.fuzz }}
         run: |
-          for target in sse ndjson provider_stream jsonrpc skillmd; do
+          for target in sse ndjson provider_stream jsonrpc skillmd odproj_manifest; do
             mkdir -p "$RUNNER_TEMP/corpus-$target"
             "build/${{ matrix.preset }}/tests/fuzz/od_fuzz_$target" -max_total_time=60 -rss_limit_mb=2048 \
               "$RUNNER_TEMP/corpus-$target" "tests/fuzz/corpus/$target"

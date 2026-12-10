@@ -35,9 +35,14 @@ ITool* ToolRegistry::find(const std::string& nameOrModelName) const {
 }
 
 std::vector<providers::ToolDefinition> ToolRegistry::definitions() const {
+  return definitions([](const ITool&) { return true; });
+}
+
+std::vector<providers::ToolDefinition> ToolRegistry::definitions(
+    const std::function<bool(const ITool&)>& include) const {
   std::vector<providers::ToolDefinition> out;
   for (const auto& [key, tool] : tools_) {
-    if (tool->offered()) {
+    if (tool->offered() && include(*tool)) {
       out.push_back({tool->modelName(), tool->description(), tool->inputSchema()});
     }
   }

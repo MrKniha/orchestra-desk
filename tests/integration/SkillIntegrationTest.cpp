@@ -1,9 +1,6 @@
 // Skills (spec 7, acceptance 13-15): imports, preview data, versions, tampering, tools and sandboxed scripts.
-#include <cstdlib>
 #include <filesystem>
 #include <fstream>
-
-#include <zip.h>
 
 #include <QCoreApplication>
 #include <QProcess>
@@ -12,6 +9,7 @@
 #include <gtest/gtest.h>
 
 #include "od/core/tools/ITool.hpp"
+#include "od/infra/archive/Zip.hpp"
 #include "od/infra/sandbox/Sandbox.hpp"
 #include "od/infra/skills/SkillStore.hpp"
 #include "od/infra/skills/SkillTools.hpp"
@@ -33,17 +31,11 @@ std::string skillMd(const std::string& name, const std::string& version, const s
 }
 
 void makeZip(const fs::path& zipPath, const std::vector<std::pair<std::string, std::string>>& entries) {
-  int err = 0;
-  zip_t* z = zip_open(zipPath.string().c_str(), ZIP_CREATE | ZIP_TRUNCATE, &err);
-  ASSERT_NE(z, nullptr);
+  od::infra::archive::ZipWriter z(zipPath);
   for (const auto& [name, data] : entries) {
-    // libzip frees the buffer with free(), so it must come from malloc.
-    auto* copy = static_cast<char*>(std::malloc(data.size() ? data.size() : 1));
-    std::copy(data.begin(), data.end(), copy);
-    zip_source_t* src = zip_source_buffer(z, copy, data.size(), 1);
-    ASSERT_GE(zip_file_add(z, name.c_str(), src, ZIP_FL_ENC_UTF_8 | ZIP_FL_OVERWRITE), 0);
+    z.addBytes(name, data);
   }
-  ASSERT_EQ(zip_close(z), 0);
+  z.close();
 }
 
 int git(const QStringList& args, const fs::path& cwd) {
@@ -219,7 +211,9 @@ TEST_F(SkillIntegrationTest, ToolsLoadReadAndRunScriptsInTheSandbox) {
   std::vector<std::string> used;
   registerSkillTools(
       registry, {store.get(), sandbox.get(),
-                 [&](const std::string& s, const std::string& a, const std::string&) { used.push_back(s + ":" + a); }});
+                 [&](const std::string& s, const std::string& a, const std::string&) { used.push_back(s + ":" + a); },
+                 // A project that has not enabled the skill cannot use it (spec 9.1).
+                 [](const std::string& project, const std::string&) { return project != "other-project"; }});
   od::core::tools::ToolContext ctx;
   ctx.roots = {fs::weakly_canonical(ws)};
 
@@ -240,6 +234,9 @@ TEST_F(SkillIntegrationTest, ToolsLoadReadAndRunScriptsInTheSandbox) {
   EXPECT_EQ(read->execute(ctx, {{"name", "runner"}, {"path", "references/guide.md"}}, p).text, "guide text");
   EXPECT_FALSE(read->prepare(ctx, {{"name", "runner"}, {"path", "../../secret"}}).error.empty());
   EXPECT_FALSE(load->prepare(ctx, {{"name", "nope"}}).error.empty());
+  auto other = ctx;
+  other.projectId = "other-project";
+  EXPECT_NE(load->prepare(other, {{"name", "runner"}}).error.find("not enabled in this project"), std::string::npos);
 
   if (!sandbox->available()) {
     GTEST_SKIP() << "platform sandbox not available";

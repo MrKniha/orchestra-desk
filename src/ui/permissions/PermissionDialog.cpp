@@ -196,6 +196,17 @@ void PermissionPrompter::ask(const core::tools::PermissionPrompt& prompt, std::f
   }
 }
 
+QStringList PermissionPrompter::pendingSummaries() const {
+  QStringList out;
+  if (current_) {
+    out << currentSummary_;
+  }
+  for (const auto& item : queue_) {
+    out << QString::fromStdString(item.prompt.prepared.summary);
+  }
+  return out;
+}
+
 void PermissionPrompter::showNext() {
   if (queue_.empty()) {
     return;
@@ -203,6 +214,7 @@ void PermissionPrompter::showNext() {
   Item item = std::move(queue_.front());
   queue_.pop_front();
   current_ = std::move(item.answer);
+  currentSummary_ = QString::fromStdString(item.prompt.prepared.summary);
   auto* dlg = new PermissionDialog(item.prompt, window_);
   dialog_ = dlg;
   dlg->setQueued(static_cast<int>(queue_.size()));
@@ -217,6 +229,7 @@ void PermissionPrompter::finishCurrent(PromptAnswer answer) {
   auto done = std::move(current_);
   current_ = nullptr;
   dialog_ = nullptr;
+  currentSummary_.clear();
   if (done) {
     done(answer);
   }

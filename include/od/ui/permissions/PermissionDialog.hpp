@@ -6,6 +6,7 @@
 
 #include <QDialog>
 #include <QPointer>
+#include <QStringList>
 
 #include "od/core/tools/ToolExecutor.hpp"
 
@@ -49,6 +50,8 @@ class PermissionPrompter final : public QObject, public core::tools::IPermission
 
   [[nodiscard]] int pending() const;
   [[nodiscard]] PermissionDialog* currentDialog() const { return dialog_; }
+  // One line per waiting request (the shown one first), for the project overview card (spec 5.8).
+  [[nodiscard]] QStringList pendingSummaries() const;
 
  signals:
   void pendingChanged(int count);
@@ -65,6 +68,7 @@ class PermissionPrompter final : public QObject, public core::tools::IPermission
   std::deque<Item> queue_;
   std::function<void(core::tools::PromptAnswer)> current_;
   QPointer<PermissionDialog> dialog_;
+  QString currentSummary_;
   int timeoutSec_ = 0;
 };
 

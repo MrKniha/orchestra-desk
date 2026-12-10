@@ -4,23 +4,29 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListView>
+#include <QListWidget>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QSignalSpy>
+#include <QTabBar>
 #include <QTableWidget>
 #include <QTest>
 
 #include "od/core/providers/MockProvider.hpp"
+#include "od/ui/MainWindow.hpp"
 #include "od/ui/SettingsDialog.hpp"
+#include "od/ui/Sidebar.hpp"
 #include "od/ui/activity/ActivityPanel.hpp"
 #include "od/ui/chat/Composer.hpp"
 #include "od/ui/mcp/McpPanel.hpp"
 #include "od/ui/permissions/PermissionDialog.hpp"
+#include "od/ui/projects/ProjectPages.hpp"
 #include "od/ui/skills/SkillsDialog.hpp"
 
 #include "ActivityModel.hpp"
 #include "AppContext.hpp"
 #include "ChatController.hpp"
+#include "Shell.hpp"
 
 using od::app::ChatController;
 using od::core::chat::Role;
@@ -397,6 +403,83 @@ class ChatFlowTest : public QObject {
     QVERIFY(!panel.logTable()->isRowHidden(2));
     panel.logTable()->selectRow(2);
     QVERIFY(panel.selectedLogJson().contains(QStringLiteral("\"method\": \"tools/call\"")));
+  }
+
+  // Spec 9.1, 9.2, 5.8: wizard, project view, artifact from the chat approved on the overview card, versions,
+  // export, delete to trash, import.
+  void projectFlowThroughTheShell() {
+    od::app::Shell shell(*ctx_);
+    auto& w = shell.window();
+    QSignalSpy exported(&shell, &od::app::Shell::projectExported);
+    QSignalSpy imported(&shell, &od::app::Shell::projectImported);
+
+    shell.newProject();
+    auto* wizard = w.findChild<od::ui::NewProjectDialog*>();
+    QVERIFY(wizard != nullptr);
+    QVERIFY(!wizard->createButton()->isEnabled());
+    wizard->nameField()->setText(QStringLiteral("Report Q4"));
+    QVERIFY(wizard->createButton()->isEnabled());
+    QTest::mouseClick(wizard->createButton(), Qt::LeftButton);
+    QVERIFY(waitFor([&] { return shell.activeProject() != nullptr; }));
+    const auto project = shell.activeProject()->info;
+    QCOMPARE(project.name, std::string("Report Q4"));
+    QVERIFY(std::filesystem::is_directory(project.workspace()));
+    QCOMPARE(w.sidebar()->projectList()->count(), 1);
+    QVERIFY(!w.projectTabs()->isHidden());
+    QVERIFY(!w.sidebar()->projectBar()->isHidden());
+    QCOMPARE(shell.chat().projectId(), project.id);
+
+    using nlohmann::json;
+    const json save = {{"name", "report"},
+                       {"file_name", "report.md"},
+                       {"content", "# Q4\nok\n"},
+                       {"inputs", json::array({"data/q4.csv"})}};
+    MockProvider mock(json{
+        {"intervalMs", 1},
+        {"responses",
+         json::array({json{{"steps", json::array({json{
+                                         {"toolUse", {{"id", "a1"}, {"name", "artifact_save"}, {"input", save}}}}})},
+                           {"stopReason", "tool_use"}},
+                      json{{"steps", json::array({json{{"text", "Uložené."}}})}}})}});
+    shell.chat().setProvider(&mock, "mock-1");
+    shell.chat().sendUserMessage(QStringLiteral("Napíš report"));
+    // The write asks; the overview card approves it (spec 5.8).
+    w.showProjectTab(od::ui::MainWindow::OverviewTab);
+    QVERIFY(waitFor([&] { return w.overviewPage()->approveButton()->isEnabled(); }));
+    QVERIFY(w.overviewPage()->card(QStringLiteral("PendingCard"))->text().contains(QStringLiteral("report")));
+    QTest::mouseClick(w.overviewPage()->approveButton(), Qt::LeftButton);
+    QVERIFY(waitFor([&] { return !shell.chat().isGenerating(); }));
+    QCOMPARE(shell.chat().messages()->rows().back().message.text, std::string("Uložené."));
+    QVERIFY(waitFor([&] {
+      return w.overviewPage()->card(QStringLiteral("ArtifactsCard"))->text().contains(QStringLiteral("report · v1"));
+    }));
+
+    w.showProjectTab(od::ui::MainWindow::ArtifactsTab);
+    auto* page = w.artifactsPage();
+    QVERIFY(waitFor([&] { return page->artifactList()->count() == 1; }));
+    page->artifactList()->setCurrentRow(0);
+    QVERIFY(waitFor([&] { return page->contentView()->toPlainText() == QStringLiteral("# Q4\nok\n"); }));
+    QCOMPARE(page->versionList()->count(), 1);
+    QVERIFY(!page->restoreButton()->isEnabled());  // the newest version needs no restore
+
+    // Export, delete (to the trash), import back.
+    const QString file = QString::fromStdString((base_ / "export" / "q4.odproj").string());
+    shell.exportProjectTo(QString::fromStdString(project.id), file);
+    QVERIFY(exported.wait(5000));
+    QVERIFY(std::filesystem::exists(file.toStdString()));
+    shell.deleteProject(QString::fromStdString(project.id));
+    QVERIFY(waitFor([&] { return ctx_->projects().store().list().empty(); }));
+    QVERIFY(shell.activeProject() == nullptr);
+    QVERIFY(w.projectTabs()->isHidden());
+    shell.importProjectFrom(file);
+    QVERIFY(imported.wait(5000));
+    QCOMPARE(w.sidebar()->projectList()->count(), 1);
+    shell.openProject(imported.at(0).at(0).toString());
+    QVERIFY(waitFor([&] { return shell.activeProject() != nullptr; }));
+    w.showProjectTab(od::ui::MainWindow::ArtifactsTab);
+    QVERIFY(waitFor([&] { return page->artifactList()->count() == 1; }));
+    shell.closeProject();
+    QVERIFY(shell.chat().projectId().empty());
   }
 
   void skillPreviewWarnsForThirdPartyAndBlocksInvalid() {

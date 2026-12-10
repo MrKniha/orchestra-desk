@@ -33,6 +33,7 @@ add_library(od_core STATIC
   core/mcp/McpConnection.cpp
   core/mcp/McpTools.cpp
   core/skills/Skill.cpp
+  core/projects/Project.cpp
   core/audit/Audit.cpp)
 add_library(od::core ALIAS od_core)
 target_include_directories(od_core PUBLIC
@@ -54,6 +55,9 @@ add_library(od_infra STATIC
   infra/db/AuditRepository.cpp
   infra/db/ConversationRepository.cpp
   infra/db/DbReadPool.cpp
+  infra/db/ArtifactRepository.cpp
+  infra/archive/Zip.cpp
+  infra/projects/ProjectStore.cpp
   infra/keychain/KeychainSecretStore.cpp
   infra/net/StreamParsers.cpp
   infra/net/HttpClient.cpp
@@ -93,6 +97,7 @@ add_library(od_ui STATIC
   ${PROJECT_SOURCE_DIR}/include/od/ui/activity/ActivityPanel.hpp
   ${PROJECT_SOURCE_DIR}/include/od/ui/mcp/McpPanel.hpp
   ${PROJECT_SOURCE_DIR}/include/od/ui/skills/SkillsDialog.hpp
+  ${PROJECT_SOURCE_DIR}/include/od/ui/projects/ProjectPages.hpp
   ui/MainWindow.cpp
   ui/Sidebar.cpp
   ui/SettingsDialog.cpp
@@ -105,7 +110,8 @@ add_library(od_ui STATIC
   ui/permissions/PermissionDialog.cpp
   ui/activity/ActivityPanel.cpp
   ui/mcp/McpPanel.cpp
-  ui/skills/SkillsDialog.cpp)
+  ui/skills/SkillsDialog.cpp
+  ui/projects/ProjectPages.cpp)
 add_library(od::ui ALIAS od_ui)
 target_link_libraries(od_ui PUBLIC od::core Qt6::Widgets PRIVATE md4c::md4c od::options)
 
@@ -116,8 +122,10 @@ add_library(od_app STATIC
   app/ChatModels.cpp
   app/ChatController.cpp
   app/Shell.cpp
+  app/ShellProjects.cpp
   app/ProviderService.cpp
-  app/McpManager.cpp)
+  app/McpManager.cpp
+  app/ProjectsManager.cpp)
 add_library(od::app ALIAS od_app)
 target_include_directories(od_app PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/app)
 target_link_libraries(od_app PUBLIC od::core od::infra od::ui Qt6::Widgets PRIVATE od::options)

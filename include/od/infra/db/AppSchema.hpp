@@ -7,7 +7,9 @@
 namespace od::infra::db {
 
 // Versioned migrations of the global app.db (AppDataLocation). Never edit a released
-// migration: append a new one. Project databases (project.db) get their own list in M7.
+// migration: append a new one.
 [[nodiscard]] std::span<const Migration> appMigrations();
+// Migrations of a project's project.db (spec 9.2).
+[[nodiscard]] std::span<const Migration> projectMigrations();
 
 }  // namespace od::infra::db

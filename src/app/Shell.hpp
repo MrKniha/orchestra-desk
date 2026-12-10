@@ -1,12 +1,22 @@
 #pragma once
 
+#include <functional>
 #include <memory>
 
 #include <nlohmann/json_fwd.hpp>
 
 #include <QObject>
 
+class QTimer;
+
+namespace od::core::projects {
+struct ProjectInfo;
+}
+namespace od::core::tools {
+class ITool;
+}
 namespace od::ui {
+struct ProjectSettingsData;
 class MainWindow;
 class PermissionPrompter;
 class ThemeManager;
@@ -18,6 +28,7 @@ class ActivityModel;
 class AppContext;
 class ChatController;
 class ProviderService;
+struct ProjectSession;
 
 // Composes the UI with the app-layer controllers (the only place ui and app meet).
 class Shell final : public QObject {
@@ -33,10 +44,39 @@ class Shell final : public QObject {
   [[nodiscard]] ProviderService& providers() noexcept { return *providers_; }
   void openSettings();
   void openSkills();
+  // Projects (M7).
+  void newProject();
+  void openProject(const QString& id);
+  void closeProject();
+  void exportProject(const QString& id);
+  void exportProjectTo(const QString& id, const QString& file);
+  void importProject();
+  void importProjectFrom(const QString& file);
+  void deleteProject(const QString& id);
+  [[nodiscard]] const std::shared_ptr<ProjectSession>& activeProject() const noexcept { return active_; }
+  // Tools offered outside projects (no artifact.save).
+  [[nodiscard]] static std::function<bool(const core::tools::ITool&)> globalToolFilter();
 
   void show();
 
+ signals:
+  void projectExported(const QString& file);
+  void projectImported(const QString& id);
+
  private:
+  void wireProjects();
+  void refreshProjects();
+  void activateProject(std::shared_ptr<ProjectSession> session);
+  void showPendingTab();
+  void applyProjectSkills();
+  void changeProject(const QString& id, std::function<void(core::projects::ProjectInfo&)> change);
+  void projectChanged(const core::projects::ProjectInfo& project);
+  void scheduleOverview();
+  void refreshOverview();
+  void refreshArtifacts();
+  void loadArtifactVersions(const QString& id);
+  void fillProjectSettings();
+  void saveProjectSettings(const ui::ProjectSettingsData& data);
   void persistConfig(const char* pointer, const QString& value);
   void saveConfig();
   void wireMcp();
@@ -52,6 +92,10 @@ class Shell final : public QObject {
   std::unique_ptr<ui::MainWindow> window_;
   std::unique_ptr<ActivityModel> activity_;
   ui::PermissionPrompter* prompter_ = nullptr;  // owned by the window
+  std::shared_ptr<ProjectSession> active_;      // the open project; its storage outlives the chat's use of it
+  std::unique_ptr<ActivityModel> projectActivity_;
+  QTimer* overviewTimer_ = nullptr;
+  int pendingTab_ = 0;  // tab to show once the opening project is ready
 };
 
 }  // namespace od::app

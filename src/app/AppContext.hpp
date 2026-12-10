@@ -2,6 +2,7 @@
 
 #include <atomic>
 #include <filesystem>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -22,6 +23,7 @@
 #include "od/infra/skills/SkillStore.hpp"
 
 #include "McpManager.hpp"
+#include "ProjectsManager.hpp"
 
 namespace od::app {
 
@@ -74,6 +76,11 @@ class AppContext {
   [[nodiscard]] McpManager& mcp() noexcept { return *mcp_; }
   // Skills library (M6). Its methods do file I/O: call them off the GUI thread, except list()/find().
   [[nodiscard]] infra::skills::SkillStore& skills() noexcept { return *skills_; }
+  // Projects (M7). Opening a project routes its events and audit records to its project.db.
+  [[nodiscard]] ProjectsManager& projects() noexcept { return *projects_; }
+  [[nodiscard]] const std::filesystem::path& projectsRoot() const noexcept { return projectsRoot_; }
+  // Installs (or refreshes) the permission policy of a project for the tool executor. GUI thread.
+  void applyProjectPolicy(const core::projects::ProjectInfo& project);
   void startMcp();
   // Re-reads security.* from the config (after the settings dialog saved).
   void applySecurityConfig();
@@ -93,6 +100,8 @@ class AppContext {
   // Declared before the bus: the bus's sink posts to the writer, so the bus must die first.
   std::unique_ptr<infra::db::DbWriteQueue> dbWriter_;
   std::unique_ptr<infra::db::DbReadPool> dbReader_;
+  std::filesystem::path projectsRoot_;
+  std::unique_ptr<ProjectsManager> projects_;  // its writers receive events from the bus: the bus dies first
   std::unique_ptr<core::events::EventBus> eventBus_;
   std::unique_ptr<infra::net::QtHttpClient> httpClient_;  // network thread; outlives the providers
   std::unique_ptr<core::providers::ProviderRegistry> providers_;
@@ -104,6 +113,8 @@ class AppContext {
   core::tools::ToolContext toolContext_;
   std::unique_ptr<McpManager> mcp_;            // dies before the executor: ends MCP calls that tools wait for
   std::atomic<bool> allowUnsandboxed_{false};  // read by tools on worker threads
+  core::permissions::Policy globalPolicy_;
+  std::map<std::string, core::projects::ProjectInfo> projectPolicies_;  // projects whose policy is installed
 };
 
 }  // namespace od::app

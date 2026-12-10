@@ -4,6 +4,21 @@ Formát podľa [Keep a Changelog](https://keepachangelog.com/), verzie podľa [S
 
 ## [Unreleased]
 
+### M7 – Projekty
+- `ProjectStore`: index projektov, priečinok projektu (`project.db`, `artifacts/`, `workspace/`, `skills/`,
+  `backups/`, `exports/`), vlastnosti v `meta`, presun do koša.
+- Schéma `project.db` (migrácia 4): agenti, úlohy, handoffy, správy agentov, artefakty s verziami a pôvodom,
+  FTS artefaktov, granty, projektové skills a MCP servery.
+- Otvorený projekt má vlastný writer a read pool; udalosti a audit sa smerujú podľa `projectId`.
+- Chat v projekte: jeho databáza, workspace, politika (šablóna, pravidlá, pracovné priečinky, taint),
+  inštrukcie, len jeho skills a MCP servery.
+- Verzované artefakty: nemenné verzie so SHA-256, pôvod, diff, obnovenie; nástroj `artifact.save`.
+- UI: sekcia Projekty v bočnom paneli, wizard (Ctrl+Shift+N), záložky projektu, Prehľad so schvaľovaním
+  povolení z karty, Artefakty, Nastavenia projektu.
+- Export/import `.odproj`: manifest s hashmi, bez tajomstiev, zip-slip ochrana, importované MCP servery a skills
+  vypnuté a nedôveryhodné. Spoločný `infra/archive/Zip`.
+- Fuzz cieľ `od_fuzz_odproj_manifest`, ADR-0012, `core::util::handoffFence` pre TSan.
+
 ### M6 – Skills
 - Parser `SKILL.md` (yaml-cpp + JSON schéma) so zrozumiteľnými chybami, SemVer rozsahy, kontrola závislostí a cyklov.
 - Import z priečinka, ZIP-u (libzip, zip-slip, limity) a git URL (git CLI bez hookov, pripnutý commit).

@@ -92,11 +92,11 @@ Sidebar::Sidebar(QWidget* parent)
   newChat_->setToolTip(tr("New chat (Ctrl+N)"));
   connect(newChat_, &QPushButton::clicked, this, &Sidebar::newChatRequested);
   layout->addWidget(newChat_);
-  auto* newProject = new QPushButton(tr("New project"), this);
-  newProject->setAccessibleName(tr("New project"));
-  newProject->setToolTip(tr("Projects arrive in milestone M7 (Ctrl+Shift+N)"));
-  newProject->setEnabled(false);
-  layout->addWidget(newProject);
+  newProject_ = new QPushButton(tr("New project"), this);
+  newProject_->setAccessibleName(tr("New project"));
+  newProject_->setToolTip(tr("New project (Ctrl+Shift+N)"));
+  connect(newProject_, &QPushButton::clicked, this, &Sidebar::newProjectRequested);
+  layout->addWidget(newProject_);
 
   search_->setPlaceholderText(tr("Search chats…"));
   search_->setAccessibleName(tr("Search conversations"));
@@ -116,15 +116,58 @@ Sidebar::Sidebar(QWidget* parent)
   });
   connect(searchDebounce_, &QTimer::timeout, this, [this] { emit searchRequested(search_->text()); });
 
-  layout->addWidget(sectionHeader(tr("Projects"), this));
-  auto* noProjects = new QLabel(tr("No projects yet"), this);
-  noProjects->setEnabled(false);
-  layout->addWidget(noProjects);
-  auto* archived = new QCheckBox(tr("Show archived"), this);
-  archived->setEnabled(false);
-  layout->addWidget(archived);
+  // Projects (spec 5.2.4): always above the chats.
+  auto* projectsHeader = new QHBoxLayout;
+  projectsHeader->addWidget(sectionHeader(tr("Projects"), this), 1);
+  auto* importButton = new QPushButton(tr("Import…"), this);
+  importButton->setFlat(true);
+  importButton->setAccessibleName(tr("Import project"));
+  importButton->setToolTip(tr("Import a project from an .odproj file"));
+  connect(importButton, &QPushButton::clicked, this, &Sidebar::importProjectRequested);
+  projectsHeader->addWidget(importButton);
+  layout->addLayout(projectsHeader);
+  projects_ = new QListWidget(this);
+  projects_->setObjectName(QStringLiteral("ProjectList"));
+  projects_->setAccessibleName(tr("Projects"));
+  projects_->setContextMenuPolicy(Qt::CustomContextMenu);
+  projects_->setMaximumHeight(160);
+  connect(projects_, &QListWidget::itemActivated, this,
+          [this](QListWidgetItem* item) { emit projectActivated(item->data(kIdRole).toString()); });
+  connect(projects_, &QListWidget::itemClicked, this,
+          [this](QListWidgetItem* item) { emit projectActivated(item->data(kIdRole).toString()); });
+  connect(projects_, &QListWidget::customContextMenuRequested, this, [this](const QPoint& pos) {
+    if (auto* item = projects_->itemAt(pos)) {
+      showProjectMenu(item->data(kIdRole).toString(), projects_->viewport()->mapToGlobal(pos));
+    }
+  });
+  layout->addWidget(projects_);
+  noProjects_ = new QLabel(tr("No projects yet"), this);
+  noProjects_->setEnabled(false);
+  layout->addWidget(noProjects_);
+  projects_->hide();
+  showArchived_ = new QCheckBox(tr("Show archived"), this);
+  connect(showArchived_, &QCheckBox::toggled, this, [this] { refillProjects(); });
+  layout->addWidget(showArchived_);
 
-  layout->addWidget(sectionHeader(tr("Chats"), this));
+  // While a project is open, the chats below are its chats.
+  projectBar_ = new QWidget(this);
+  auto* bar = new QHBoxLayout(projectBar_);
+  bar->setContentsMargins(0, 0, 0, 0);
+  projectName_ = new QLabel(projectBar_);
+  QFont pf = projectName_->font();
+  pf.setBold(true);
+  projectName_->setFont(pf);
+  bar->addWidget(projectName_, 1);
+  auto* closeProject = new QPushButton(tr("Close"), projectBar_);
+  closeProject->setAccessibleName(tr("Close project"));
+  closeProject->setToolTip(tr("Back to standalone chats"));
+  connect(closeProject, &QPushButton::clicked, this, &Sidebar::projectCloseRequested);
+  bar->addWidget(closeProject);
+  projectBar_->hide();
+  layout->addWidget(projectBar_);
+
+  chatsHeader_ = sectionHeader(tr("Chats"), this);
+  layout->addWidget(chatsHeader_);
   chats_->setObjectName(QStringLiteral("ChatList"));
   chats_->setAccessibleName(tr("Chats"));
   chats_->setItemDelegate(new ChatListDelegate(chats_));
@@ -216,6 +259,112 @@ void Sidebar::setSearchResults(const QString& query, const std::vector<core::cha
   }
   chats_->hide();
   results_->show();
+}
+
+void Sidebar::setProjects(const std::vector<ProjectRow>& projects) {
+  projectRows_ = projects;
+  refillProjects();
+}
+
+void Sidebar::refillProjects() {
+  static const QHash<QString, QString> kIcons{{QStringLiteral("running"), QStringLiteral("▶ ")},
+                                              {QStringLiteral("waiting"), QStringLiteral("⏳ ")},
+                                              {QStringLiteral("error"), QStringLiteral("⚠ ")},
+                                              {QStringLiteral("idle"), QStringLiteral("○ ")}};
+  static const QHash<QString, QString> kStatusNames{{QStringLiteral("running"), tr("running")},
+                                                    {QStringLiteral("waiting"), tr("waiting for permission")},
+                                                    {QStringLiteral("error"), tr("error")},
+                                                    {QStringLiteral("idle"), tr("idle")}};
+  projects_->clear();
+  for (const auto& p : projectRows_) {
+    if (p.archived && !showArchived_->isChecked()) {
+      continue;
+    }
+    auto* item = new QListWidgetItem(
+        kIcons.value(p.status, QStringLiteral("○ ")) + p.name + (p.archived ? tr(" (archived)") : QString()),
+        projects_);
+    item->setData(kIdRole, p.id);
+    item->setToolTip(kStatusNames.value(p.status, p.status));
+    item->setData(Qt::AccessibleTextRole, p.name + QStringLiteral(", ") + kStatusNames.value(p.status, p.status));
+    if (p.id == activeProject_) {
+      projects_->setCurrentItem(item);
+    }
+  }
+  projects_->setVisible(projects_->count() > 0);
+  noProjects_->setVisible(projects_->count() == 0);
+}
+
+void Sidebar::setActiveProject(const QString& id, const QString& name) {
+  activeProject_ = id;
+  projectBar_->setVisible(!id.isEmpty());
+  projectName_->setText(tr("Project: %1").arg(name));
+  chatsHeader_->setText(id.isEmpty() ? tr("Chats") : tr("Chats in %1").arg(name));
+  search_->setPlaceholderText(id.isEmpty() ? tr("Search chats…") : tr("Search this project…"));
+  refillProjects();
+}
+
+void Sidebar::showProjectMenu(const QString& id, const QPoint& globalPos) {
+  const auto it =
+      std::find_if(projectRows_.begin(), projectRows_.end(), [&](const ProjectRow& r) { return r.id == id; });
+  if (it == projectRows_.end()) {
+    return;
+  }
+  const ProjectRow row = *it;
+  auto* menu = new QMenu(this);
+  menu->setAttribute(Qt::WA_DeleteOnClose);
+  menu->addAction(tr("Open"), this, [this, id] { emit projectActivated(id); });
+  menu->addAction(tr("Rename…"), this, [this, row] {
+    auto* dlg = new QInputDialog(this);
+    dlg->setAttribute(Qt::WA_DeleteOnClose);
+    dlg->setWindowTitle(tr("Rename project"));
+    dlg->setLabelText(tr("New name:"));
+    dlg->setTextValue(row.name);
+    connect(dlg, &QInputDialog::textValueSelected, this, [this, id = row.id](const QString& t) {
+      if (!t.trimmed().isEmpty()) {
+        emit projectRenameRequested(id, t.trimmed());
+      }
+    });
+    dlg->open();
+  });
+  menu->addAction(row.archived ? tr("Restore") : tr("Archive"), this,
+                  [this, id, archived = row.archived] { emit projectArchiveRequested(id, !archived); });
+  menu->addAction(tr("Export…"), this, [this, id] { emit projectExportRequested(id); });
+  menu->addAction(tr("Project settings"), this, [this, id] { emit projectSettingsRequested(id); });
+  menu->addSeparator();
+  menu->addAction(tr("Delete…"), this, [this, row] { askDeleteProject(row.id, row.name); });
+  menu->popup(globalPos);
+}
+
+void Sidebar::askDeleteProject(const QString& id, const QString& name) {
+  // Two confirmations (spec 9.1); the folder goes to the trash, so it can still be recovered.
+  auto* first = new QMessageBox(QMessageBox::Warning, tr("Delete project"),
+                                tr("Delete the project \"%1\"? Its folder, chats, artifacts and audit log move to "
+                                   "the trash.")
+                                    .arg(name),
+                                QMessageBox::Cancel | QMessageBox::Yes, this);
+  first->setAttribute(Qt::WA_DeleteOnClose);
+  first->setDefaultButton(QMessageBox::Cancel);
+  first->button(QMessageBox::Yes)->setText(tr("Continue"));
+  first->setObjectName(QStringLiteral("DeleteProjectFirst"));
+  connect(first, &QMessageBox::finished, this, [this, id, name](int result) {
+    if (result != QMessageBox::Yes) {
+      return;
+    }
+    auto* second = new QMessageBox(QMessageBox::Critical, tr("Delete project"),
+                                   tr("Really delete \"%1\"? Running agents of the project stop.").arg(name),
+                                   QMessageBox::Cancel | QMessageBox::Yes, this);
+    second->setAttribute(Qt::WA_DeleteOnClose);
+    second->setDefaultButton(QMessageBox::Cancel);
+    second->button(QMessageBox::Yes)->setText(tr("Delete"));
+    second->setObjectName(QStringLiteral("DeleteProjectSecond"));
+    connect(second, &QMessageBox::finished, this, [this, id](int r) {
+      if (r == QMessageBox::Yes) {
+        emit projectDeleteRequested(id);
+      }
+    });
+    second->open();
+  });
+  first->open();
 }
 
 void Sidebar::showContextMenu(const QPoint& pos) {

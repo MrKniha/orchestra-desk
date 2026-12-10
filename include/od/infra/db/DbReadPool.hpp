@@ -34,17 +34,20 @@ class DbReadPool {
   void read(Query query, QObject* context, Done done, ErrorCallback onError = {}) {
     using Result = std::invoke_result_t<Query, Database&>;
     const auto inbox = core::util::Inbox::of(context);
-    pool_.start(
-        [this, query = std::move(query), inbox, done = std::move(done), onError = std::move(onError)]() mutable {
-          try {
-            Result result = query(connection());
-            inbox.post([done = std::move(done), result = std::move(result)]() mutable { done(std::move(result)); });
-          } catch (const std::exception& e) {
-            if (onError) {
-              inbox.post([onError = std::move(onError), msg = std::string(e.what())] { onError(msg); });
-            }
-          }
-        });
+    std::function<void()> task = [this, query = std::move(query), inbox, done = std::move(done),
+                                  onError = std::move(onError)]() mutable {
+      core::util::handoffFence();
+      try {
+        Result result = query(connection());
+        inbox.post([done = std::move(done), result = std::move(result)]() mutable { done(std::move(result)); });
+      } catch (const std::exception& e) {
+        if (onError) {
+          inbox.post([onError = std::move(onError), msg = std::string(e.what())] { onError(msg); });
+        }
+      }
+    };
+    core::util::handoffFence();
+    pool_.start(std::move(task));
   }
 
   void waitForDone() { pool_.waitForDone(); }
