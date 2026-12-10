@@ -8,6 +8,7 @@
 
 #include "od/core/providers/Provider.hpp"
 #include "od/core/util/Inbox.hpp"
+#include "od/infra/skills/SkillTools.hpp"
 #include "od/ui/MainWindow.hpp"
 #include "od/ui/SettingsDialog.hpp"
 #include "od/ui/Sidebar.hpp"
@@ -17,6 +18,7 @@
 #include "od/ui/mascot/Mascot.hpp"
 #include "od/ui/mcp/McpPanel.hpp"
 #include "od/ui/permissions/PermissionDialog.hpp"
+#include "od/ui/skills/SkillsDialog.hpp"
 #include "od/ui/theme/Theme.hpp"
 
 #include "ActivityModel.hpp"
@@ -93,6 +95,10 @@ Shell::Shell(AppContext& context, QObject* parent)
     window_->showNotice(tr("Context truncated: %n older message(s) were not sent to the model.", nullptr, dropped));
   });
   connect(&w, &ui::MainWindow::settingsRequested, this, &Shell::openSettings);
+  connect(&w, &ui::MainWindow::skillsRequested, this, &Shell::openSkills);
+  if (!context_.options().safeMode) {
+    c.setSystemContext([this] { return infra::skills::skillCatalog(context_.skills()); });
+  }
   connect(&w, &ui::MainWindow::killSwitchRequested, this, [this] {
     chat_->stopGeneration();
     context_.killSwitch();
@@ -310,6 +316,151 @@ void Shell::refreshMcpLog() {
                           e.latencyMs};
   }
   window_->mcpPanel()->setLog(server, rows);
+}
+
+namespace {
+
+ui::SkillPreview previewOf(const infra::skills::StagedSkill& s) {
+  ui::SkillPreview p;
+  const auto& m = s.check.skill.manifest;
+  p.name = QString::fromStdString(m.name);
+  p.version = QString::fromStdString(m.version);
+  p.description = QString::fromStdString(m.description);
+  p.author = QString::fromStdString(m.author);
+  p.license = QString::fromStdString(m.license);
+  QFile md(QString::fromStdU16String((s.dir / "SKILL.md").u16string()));
+  if (md.open(QIODevice::ReadOnly)) {
+    p.skillMd = QString::fromUtf8(md.read(256 * 1024));
+  }
+  for (const auto& f : s.check.files) {
+    p.files.append({QString::fromStdString(f.path), QString::fromStdString(f.sha256)});
+  }
+  for (const auto& x : m.permissions) {
+    p.permissions << QString::fromStdString(x.permission + (x.scope.empty() ? "" : " (" + x.scope + ")"));
+  }
+  for (const auto& r : m.runtimes) {
+    p.runtimes << QString::fromStdString(r);
+  }
+  for (const auto& r : m.requires_) {
+    p.requires_ << QString::fromStdString(r.name + (r.range.empty() ? "" : " " + r.range));
+  }
+  const auto& o = s.origin;
+  p.origin = QString::fromStdString(o.kind + ": " + o.source + (o.commit.empty() ? "" : " @ " + o.commit));
+  p.foreign = s.foreign;
+  for (const auto& e : s.check.allErrors()) {
+    p.errors << QString::fromStdString(e);
+  }
+  for (const auto& w : s.check.warnings) {
+    p.warnings << QString::fromStdString(w);
+  }
+  for (const auto& c : s.conflicts) {
+    p.conflicts << QString::fromStdString(c);
+  }
+  return p;
+}
+
+QList<ui::SkillRow> skillRows(const infra::skills::SkillStore& store) {
+  QList<ui::SkillRow> rows;
+  const auto problems = store.dependencyProblems();
+  for (const auto& s : store.list()) {
+    ui::SkillRow r;
+    r.name = QString::fromStdString(s.name);
+    r.description = QString::fromStdString(s.description);
+    r.activeVersion = QString::fromStdString(s.activeVersion);
+    for (const auto& [v, info] : s.versions) {
+      r.versions << QString::fromStdString(v);
+    }
+    r.enabled = s.enabled;
+    r.changed = s.changed;
+    if (const auto it = s.versions.find(s.activeVersion); it != s.versions.end()) {
+      r.foreign = it->second.foreign;
+      r.origin = QString::fromStdString(it->second.origin.kind + ": " + it->second.origin.source);
+    }
+    for (const auto& p : problems) {
+      if (p.rfind(s.name + " ", 0) == 0) {
+        r.problem = QString::fromStdString(p);
+      }
+    }
+    rows << r;
+  }
+  return rows;
+}
+
+}  // namespace
+
+void Shell::openSkills() {
+  auto* dialog = new ui::SkillsDialog(window_.get());
+  dialog->setAttribute(Qt::WA_DeleteOnClose);
+  auto& store = context_.skills();
+  dialog->setSkills(skillRows(store));
+  // Store calls do file I/O: run them on the pool and come back to the dialog's thread.
+  const auto offThread = [dialog](std::function<void()> work, std::function<void(QString)> done) {
+    dialog->setBusy(Shell::tr("Working…"));
+    auto inbox = core::util::Inbox::of(dialog);
+    QThreadPool::globalInstance()->start([work = std::move(work), done = std::move(done), inbox] {
+      QString error;
+      try {
+        work();
+      } catch (const std::exception& e) {
+        error = QString::fromStdString(e.what());
+      }
+      inbox.post([done, error] { done(error); });
+    });
+  };
+  const auto refresh = [dialog, &store](const QString& error) {
+    dialog->setBusy(error);
+    dialog->setSkills(skillRows(store));
+  };
+  const auto preview = [dialog, &store, offThread, refresh](std::shared_ptr<infra::skills::StagedSkill> staged) {
+    auto* p = new ui::SkillPreviewDialog(previewOf(*staged), dialog);
+    p->setAttribute(Qt::WA_DeleteOnClose);
+    QObject::connect(p, &QDialog::accepted, dialog, [&store, staged, offThread, refresh] {
+      offThread(
+          [&store, staged] {
+            store.install(*staged);
+            store.discard(*staged);
+          },
+          refresh);
+    });
+    QObject::connect(p, &QDialog::rejected, dialog, [&store, staged, offThread, refresh] {
+      offThread([&store, staged] { store.discard(*staged); }, refresh);
+    });
+    p->open();
+  };
+  const auto stage = [offThread, preview, dialog](std::function<infra::skills::StagedSkill()> fn) {
+    auto staged = std::make_shared<infra::skills::StagedSkill>();
+    offThread([fn = std::move(fn), staged] { *staged = fn(); },
+              [staged, preview, dialog](const QString& error) {
+                dialog->setBusy(error);
+                if (error.isEmpty()) {
+                  preview(staged);
+                }
+              });
+  };
+  connect(dialog, &ui::SkillsDialog::importFolderRequested, dialog, [&store, stage](const QString& folder) {
+    stage([&store, folder] { return store.stageFolder(std::filesystem::path(folder.toStdU16String())); });
+  });
+  connect(dialog, &ui::SkillsDialog::importZipRequested, dialog, [&store, stage](const QString& file) {
+    stage([&store, file] { return store.stageZip(std::filesystem::path(file.toStdU16String())); });
+  });
+  connect(dialog, &ui::SkillsDialog::importGitRequested, dialog,
+          [&store, stage](const QString& url, const QString& ref) {
+            stage([&store, url, ref] { return store.stageGit(url.toStdString(), ref.toStdString()); });
+          });
+  connect(dialog, &ui::SkillsDialog::enabledChanged, dialog, [&store, offThread, refresh](const QString& n, bool on) {
+    offThread([&store, n, on] { store.setEnabled(n.toStdString(), on); }, refresh);
+  });
+  connect(dialog, &ui::SkillsDialog::versionChosen, dialog,
+          [&store, offThread, refresh](const QString& n, const QString& v) {
+            offThread([&store, n, v] { store.setActiveVersion(n.toStdString(), v.toStdString()); }, refresh);
+          });
+  connect(dialog, &ui::SkillsDialog::removeRequested, dialog, [&store, offThread, refresh](const QString& n) {
+    offThread([&store, n] { store.remove(n.toStdString()); }, refresh);
+  });
+  connect(dialog, &ui::SkillsDialog::approveRequested, dialog, [&store, offThread, refresh](const QString& n) {
+    offThread([&store, n] { store.approveChanges(n.toStdString()); }, refresh);
+  });
+  dialog->open();
 }
 
 }  // namespace od::app

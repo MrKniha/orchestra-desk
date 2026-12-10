@@ -179,6 +179,9 @@ class AppContainer final : public ISandbox {
     // System folders are readable by all app containers already; this covers programs elsewhere. Failure is
     // fine: then the program simply cannot start.
     grant(program.parent_path().wstring(), sid, readMask);
+    for (const auto& extra : spec.readOnlyPaths) {
+      grant(extra.wstring(), sid, readMask);
+    }
 
     LPWSTR sidText = nullptr;
     PWSTR folder = nullptr;

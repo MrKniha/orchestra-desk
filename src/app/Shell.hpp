@@ -32,6 +32,7 @@ class Shell final : public QObject {
   [[nodiscard]] ui::ThemeManager& theme() noexcept { return *theme_; }
   [[nodiscard]] ProviderService& providers() noexcept { return *providers_; }
   void openSettings();
+  void openSkills();
 
   void show();
 

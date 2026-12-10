@@ -135,7 +135,11 @@ std::string_view toString(Decision d) noexcept {
 Verdict decide(const Policy& policy, const std::vector<Grant>& grants, const Request& request) {
   if (request.path && std::none_of(policy.workspaceRoots.begin(), policy.workspaceRoots.end(),
                                    [&](const auto& root) { return isUnder(*request.path, root); })) {
-    return {Decision::Deny, "path is outside the allowed roots"};
+    const bool readOnlyRoot = std::any_of(policy.readRoots.begin(), policy.readRoots.end(),
+                                          [&](const auto& root) { return isUnder(*request.path, root); });
+    if (!readOnlyRoot || request.risk != RiskClass::Read) {
+      return {Decision::Deny, "path is outside the allowed roots"};
+    }
   }
 
   // The narrowest scope with a matching rule decides; within it the most restrictive rule wins.

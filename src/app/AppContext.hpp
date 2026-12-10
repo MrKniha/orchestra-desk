@@ -19,6 +19,7 @@
 #include "od/infra/db/DbWriteQueue.hpp"
 #include "od/infra/net/HttpClient.hpp"
 #include "od/infra/sandbox/Sandbox.hpp"
+#include "od/infra/skills/SkillStore.hpp"
 
 #include "McpManager.hpp"
 
@@ -71,6 +72,8 @@ class AppContext {
   [[nodiscard]] const infra::sandbox::ISandbox& sandbox() const noexcept { return *sandbox_; }
   // MCP servers (M5). Not connected until startMcp() (the shell calls it; --safe-mode skips it).
   [[nodiscard]] McpManager& mcp() noexcept { return *mcp_; }
+  // Skills library (M6). Its methods do file I/O: call them off the GUI thread, except list()/find().
+  [[nodiscard]] infra::skills::SkillStore& skills() noexcept { return *skills_; }
   void startMcp();
   // Re-reads security.* from the config (after the settings dialog saved).
   void applySecurityConfig();
@@ -95,6 +98,7 @@ class AppContext {
   std::unique_ptr<core::providers::ProviderRegistry> providers_;
   std::unique_ptr<infra::sandbox::ISandbox> sandbox_;
   std::unique_ptr<infra::sandbox::ISandbox> unconfined_;
+  std::unique_ptr<infra::skills::SkillStore> skills_;  // before the tools that use it
   std::unique_ptr<core::tools::ToolRegistry> tools_;
   std::unique_ptr<core::tools::ToolExecutor> toolExecutor_;  // before the bus and writer it uses: dies first
   core::tools::ToolContext toolContext_;

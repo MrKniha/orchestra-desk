@@ -186,7 +186,12 @@ void ChatController::startGeneration() {
   request.messages = std::move(fit.messages);
   if (executor_ != nullptr && caps.toolUse) {
     request.tools = registry_->definitions();
-    const std::string rules(core::tools::securityRules());
+    std::string rules(core::tools::securityRules());
+    if (systemContext_) {
+      if (const auto extra = systemContext_(); !extra.empty()) {
+        rules += "\n" + extra;
+      }
+    }
     request.system = request.system.empty() ? rules : rules + "\n" + request.system;
   }
 

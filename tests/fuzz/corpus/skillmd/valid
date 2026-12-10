@@ -1,0 +1,8 @@
+---
+name: demo
+description: d
+version: 1.0.0
+requires: ["a@^1"]
+permissions: [fs.read, {permission: network, scope: x}]
+---
+body

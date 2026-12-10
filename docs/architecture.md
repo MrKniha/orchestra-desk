@@ -234,3 +234,21 @@ flowchart LR
 - Adaptéry zostávajú v registri po celý beh aplikácie; keď server nie je pripojený, `offered()` je false a model
   nástroj nedostane.
 
+## 14. Skills (M6, ADR-0011)
+
+```mermaid
+flowchart LR
+    SRC[priečinok / ZIP / git] -->|stage*| ST[SkillStore<br/>.staging]
+    ST -->|SkillPreviewDialog| INS[install]
+    INS --> LIB[(skills/<meno>/<verzia><br/>index.json)]
+    LIB --> CAT[skillCatalog<br/>systémový prompt]
+    LIB --> T1[skill.load / skill.read_file]
+    LIB --> T2[skill.run_script<br/>sandbox]
+    T1 & T2 --> TE[ToolExecutor]
+```
+
+- `core/skills`: `parseSkillMd`, `SemVer`, `checkSkillDir` (súbory, hash, limity), `checkDependencies`.
+- `infra/skills`: `SkillStore` (staging, import, inštalácia, verzie, overenie hashov), `SkillTools`.
+- `app/Shell::openSkills` spúšťa operácie úložiska na pool vlákne a výsledok vracia cez `Inbox` dialógu;
+  `ui/skills`: `SkillsDialog`, `SkillPreviewDialog`.
+

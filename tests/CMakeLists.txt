@@ -24,7 +24,8 @@ add_executable(od_unit_tests
   unit/PermissionEngineTest.cpp
   unit/AuditLogTest.cpp
   unit/ToolSafetyTest.cpp
-  unit/JsonRpcTest.cpp)
+  unit/JsonRpcTest.cpp
+  unit/SkillTest.cpp)
 target_link_libraries(od_unit_tests PRIVATE od::app od::infra od::core GTest::gtest GTest::gtest_main od::options)
 set_target_properties(od_unit_tests PROPERTIES AUTOMOC OFF)
 gtest_discover_tests(od_unit_tests DISCOVERY_MODE PRE_TEST)
@@ -87,3 +88,10 @@ target_link_libraries(od_mcp_tests PRIVATE od::app od::infra od::core Qt6::Netwo
 target_compile_definitions(od_mcp_tests PRIVATE OD_MOCK_MCP_SERVER="$<TARGET_FILE:od_mock_mcp_server>")
 add_dependencies(od_mcp_tests od_mock_mcp_server)
 add_test(NAME integration.Mcp COMMAND od_mcp_tests)
+
+# Skills (spec 7): imports, versions, tools; scripts run the sandbox probe.
+add_executable(od_skill_tests integration/SkillIntegrationTest.cpp)
+target_link_libraries(od_skill_tests PRIVATE od::infra od::core libzip::zip GTest::gtest od::options)
+target_compile_definitions(od_skill_tests PRIVATE OD_SANDBOX_PROBE="$<TARGET_FILE:od_sandbox_probe>")
+add_dependencies(od_skill_tests od_sandbox_probe)
+add_test(NAME integration.Skills COMMAND od_skill_tests)
