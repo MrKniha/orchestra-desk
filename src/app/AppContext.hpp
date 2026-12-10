@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <filesystem>
 #include <memory>
 #include <string>
@@ -11,11 +12,13 @@
 #include "od/core/config/SecretStore.hpp"
 #include "od/core/events/EventBus.hpp"
 #include "od/core/providers/Provider.hpp"
+#include "od/core/tools/ToolExecutor.hpp"
 #include "od/core/util/Clock.hpp"
 #include "od/core/util/Uuid.hpp"
 #include "od/infra/db/DbReadPool.hpp"
 #include "od/infra/db/DbWriteQueue.hpp"
 #include "od/infra/net/HttpClient.hpp"
+#include "od/infra/sandbox/Sandbox.hpp"
 
 namespace od::app {
 
@@ -59,6 +62,15 @@ class AppContext {
   [[nodiscard]] core::util::UuidV7Generator& ids() noexcept { return *ids_; }
   [[nodiscard]] const core::util::IClock& clock() const noexcept { return clock_; }
   [[nodiscard]] core::providers::ProviderRegistry& providers() noexcept { return *providers_; }
+  // Tools (M4): built-ins, the executor with its policy from the config, and the folder they work in.
+  [[nodiscard]] core::tools::ToolRegistry& tools() noexcept { return *tools_; }
+  [[nodiscard]] core::tools::ToolExecutor& toolExecutor() noexcept { return *toolExecutor_; }
+  [[nodiscard]] const core::tools::ToolContext& toolContext() const noexcept { return toolContext_; }
+  [[nodiscard]] const infra::sandbox::ISandbox& sandbox() const noexcept { return *sandbox_; }
+  // Re-reads security.* from the config (after the settings dialog saved).
+  void applySecurityConfig();
+  // Spec 11.5: stops running tools, denies pending prompts, cancels model streams, and logs it (event + audit).
+  void killSwitch();
 
  private:
   AppOptions options_;
@@ -76,6 +88,12 @@ class AppContext {
   std::unique_ptr<core::events::EventBus> eventBus_;
   std::unique_ptr<infra::net::QtHttpClient> httpClient_;  // network thread; outlives the providers
   std::unique_ptr<core::providers::ProviderRegistry> providers_;
+  std::unique_ptr<infra::sandbox::ISandbox> sandbox_;
+  std::unique_ptr<infra::sandbox::ISandbox> unconfined_;
+  std::unique_ptr<core::tools::ToolRegistry> tools_;
+  std::unique_ptr<core::tools::ToolExecutor> toolExecutor_;  // before the bus and writer it uses: dies first
+  core::tools::ToolContext toolContext_;
+  std::atomic<bool> allowUnsandboxed_{false};  // read by tools on worker threads
 };
 
 }  // namespace od::app

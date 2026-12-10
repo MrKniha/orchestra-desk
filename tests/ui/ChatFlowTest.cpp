@@ -1,20 +1,28 @@
 #include <filesystem>
+#include <fstream>
 
 #include <QLineEdit>
+#include <QListView>
+#include <QPlainTextEdit>
 #include <QPushButton>
 #include <QSignalSpy>
 #include <QTest>
 
 #include "od/core/providers/MockProvider.hpp"
 #include "od/ui/SettingsDialog.hpp"
+#include "od/ui/activity/ActivityPanel.hpp"
 #include "od/ui/chat/Composer.hpp"
+#include "od/ui/permissions/PermissionDialog.hpp"
 
+#include "ActivityModel.hpp"
 #include "AppContext.hpp"
 #include "ChatController.hpp"
 
 using od::app::ChatController;
 using od::core::chat::Role;
+using od::core::providers::ContentBlock;
 using od::core::providers::MockProvider;
+using od::core::tools::PromptAnswer;
 
 namespace {
 
@@ -216,6 +224,131 @@ class ChatFlowTest : public QObject {
     QCOMPARE(d.keyChanges().at(QStringLiteral("anthropic")), QStringLiteral("sk-ant-new"));
     QCOMPARE(d.providers()[0].baseUrl, QStringLiteral("https://proxy.example.com"));
     QCOMPARE(d.systemPrompt(), QStringLiteral("prompt"));
+  }
+
+  void toolLoopRunsToolAndSendsResultBack() {
+    const auto ws = ctx_->toolContext().roots.front();
+    std::ofstream(ws / "note.txt") << "obsah suboru";
+    auto mock = scenario(R"({"intervalMs":1,"responses":[
+      {"steps":[{"text":"Pozriem."},{"toolUse":{"id":"t1","name":"fs_read","input":{"path":"note.txt"}}}],
+       "stopReason":"tool_use"},
+      {"steps":[{"text":"Hotovo"}]}]})");
+    auto c = controller();
+    c->setProvider(&mock, "mock-1");
+    c->setTools(&ctx_->toolExecutor(), &ctx_->tools(), ctx_->toolContext());
+    c->sendUserMessage(QStringLiteral("Čo je v note.txt?"));
+    QVERIFY(waitFor([&] { return !c->isGenerating(); }));
+    QCOMPARE(mock.requests().size(), std::size_t{2});
+    const auto& first = mock.requests()[0];
+    QVERIFY(!first.tools.empty());
+    QVERIFY(first.system.find("Security rules") != std::string::npos);
+    const auto& second = mock.requests()[1].messages;
+    QCOMPARE(second.size(), std::size_t{3});  // user, assistant tool_use, user tool_result
+    QVERIFY(second[1].content.back().kind == ContentBlock::Kind::ToolUse);
+    const auto& result = second[2].content.front();
+    QVERIFY(result.kind == ContentBlock::Kind::ToolResult);
+    QCOMPARE(result.toolUseId, std::string("t1"));
+    QVERIFY(!result.isError);
+    QVERIFY(result.text.find("<tool_output source=\"builtin:fs.read\"") == 0);
+    QVERIFY(result.text.find("obsah suboru") != std::string::npos);
+    QCOMPARE(c->messages()->rows().back().message.text, std::string("Pozriem.\n\nHotovo"));
+    QVERIFY(!c->isTainted(c->currentConversation()));  // workspace files are tool data, not untrusted
+  }
+
+  void deniedToolStopsTheAnswer() {
+    auto mock = scenario(R"({"intervalMs":1,"responses":[
+      {"steps":[{"toolUse":{"id":"w1","name":"fs_write","input":{"path":"x.txt","content":"zle"}}}],
+       "stopReason":"tool_use"},
+      {"steps":[{"text":"nemalo by prísť"}]}]})");
+    QWidget window;
+    od::ui::PermissionPrompter prompter(&window);
+    ctx_->toolExecutor().setPrompter(&prompter);
+    auto c = controller();
+    c->setProvider(&mock, "mock-1");
+    c->setTools(&ctx_->toolExecutor(), &ctx_->tools(), ctx_->toolContext());
+    c->sendUserMessage(QStringLiteral("Zapíš súbor"));
+    QVERIFY(waitFor([&] { return prompter.currentDialog() != nullptr; }));
+    auto* dialog = prompter.currentDialog();
+    QVERIFY(dialog->button(PromptAnswer::Deny)->isDefault());
+    QVERIFY(!dialog->button(PromptAnswer::AllowOnce)->isDefault());
+    QTest::mouseClick(dialog->button(PromptAnswer::DenyAndStop), Qt::LeftButton);
+    QVERIFY(waitFor([&] { return !c->isGenerating(); }));
+    QCOMPARE(mock.requests().size(), std::size_t{1});
+    QVERIFY(!std::filesystem::exists(ctx_->toolContext().roots.front() / "x.txt"));
+    ctx_->toolExecutor().setPrompter(nullptr);
+  }
+
+  void permissionDialogNeverApprovesOnEnterAndQueues() {
+    QWidget window;
+    od::ui::PermissionPrompter prompter(&window);
+    QSignalSpy pending(&prompter, &od::ui::PermissionPrompter::pendingChanged);
+    od::core::tools::PermissionPrompt prompt;
+    prompt.call.toolName = "fs.delete";
+    prompt.prepared.risk = od::core::tools::RiskClass::Delete;
+    prompt.prepared.summary = "Delete a.txt";
+    prompt.request.tainted = true;
+    std::vector<PromptAnswer> answers;
+    prompter.ask(prompt, [&](PromptAnswer a) { answers.push_back(a); });
+    prompter.ask(prompt, [&](PromptAnswer a) { answers.push_back(a); });
+    prompter.ask(prompt, [&](PromptAnswer a) { answers.push_back(a); });
+    QCOMPARE(prompter.pending(), 3);
+    auto* dialog = prompter.currentDialog();
+    QVERIFY(dialog != nullptr);
+    QVERIFY(dialog->findChild<QWidget*>(QStringLiteral("TaintWarning")) != nullptr);
+    QVERIFY(!dialog->button(PromptAnswer::AllowAgent)->isVisibleTo(dialog));  // delete: no agent-wide grant
+    QTest::keyClick(dialog, Qt::Key_Return);
+    QCOMPARE(answers.size(), std::size_t{1});
+    QVERIFY(answers[0] == PromptAnswer::Deny);
+    QVERIFY(waitFor([&] { return prompter.currentDialog() != nullptr; }));
+    QTest::mouseClick(prompter.currentDialog()->button(PromptAnswer::AllowOnce), Qt::LeftButton);
+    QVERIFY(answers.size() == 2 && answers[1] == PromptAnswer::AllowOnce);
+    QVERIFY(waitFor([&] { return prompter.currentDialog() != nullptr; }));
+    prompter.cancelAll();  // kill switch
+    QVERIFY(answers.size() == 3 && answers[2] == PromptAnswer::Deny);
+    QCOMPARE(prompter.pending(), 0);
+    QVERIFY(!pending.isEmpty());
+  }
+
+  void activityTimelinePagesFiltersAndShowsDiffs() {
+    using od::core::events::ActivityEvent;
+    using od::core::events::EventType;
+    for (int i = 0; i < 450; ++i) {
+      ActivityEvent e;
+      e.projectId = "global";
+      e.type = i % 2 == 0 ? EventType::ToolCall : EventType::Message;
+      e.status = od::core::events::EventStatus::Ok;
+      e.summary = "event " + std::to_string(i);
+      ctx_->eventBus().publish(e);
+    }
+    od::app::ActivityModel model(ctx_->dbReader(), ctx_->dbWriter(), ctx_->eventBus(), "global", 200);
+    od::ui::ActivityPanel panel;
+    panel.setModel(&model);
+    QVERIFY(waitFor([&] { return model.rowCount() == 200; }));
+    QCOMPARE(model.data(model.index(0), Qt::DisplayRole).toString(), QStringLiteral("event 449"));  // newest first
+    model.fetchMore({});
+    QVERIFY(waitFor([&] { return model.rowCount() == 400; }));
+    model.fetchMore({});
+    QVERIFY(waitFor([&] { return model.rowCount() == 450; }));
+    QVERIFY(!model.canFetchMore({}));
+
+    ActivityEvent change;
+    change.projectId = "global";
+    change.type = EventType::FileChange;
+    change.status = od::core::events::EventStatus::Ok;
+    change.summary = "Modify a.txt";
+    change.outputJson = R"({"path":"a.txt","diff":"@@ -1 +1 @@\n-old\n+new\n"})";
+    ctx_->eventBus().publish(change);
+    QCOMPARE(model.rowCount(), 451);  // live, on top
+    panel.filter()->setType(QStringLiteral("file_change"));
+    QCOMPARE(panel.filter()->rowCount(), 1);
+    panel.list()->setCurrentIndex(panel.filter()->index(0, 0));
+    QVERIFY(panel.details()->toPlainText().contains(QStringLiteral("Modify a.txt")));
+    QVERIFY(!panel.details()->toPlainText().contains(QStringLiteral("+new")));  // the diff has its own box
+    QVERIFY(panel.diff()->toPlainText().contains(QStringLiteral("+new")));
+    QVERIFY(!panel.diff()->isHidden());
+    panel.filter()->setType(QString());
+    panel.filter()->setText(QStringLiteral("event 44"));
+    QCOMPARE(panel.filter()->rowCount(), 11);  // 44, 440..449
   }
 };
 

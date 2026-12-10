@@ -98,9 +98,34 @@ CREATE TRIGGER conversations_au AFTER UPDATE OF title ON conversations BEGIN
 END;
 )sql";
 
+// Audit log (spec 11.4): append-only, hash chain per project (ADR-0008).
+constexpr std::string_view kV3 = R"sql(
+CREATE TABLE audit_log(
+  seq             INTEGER PRIMARY KEY AUTOINCREMENT,
+  project_id      TEXT NOT NULL,
+  time_us         INTEGER NOT NULL,
+  actor           TEXT NOT NULL,
+  action          TEXT NOT NULL,
+  target          TEXT NOT NULL,
+  params_json     TEXT NOT NULL,
+  decision        TEXT NOT NULL,
+  decision_source TEXT NOT NULL,
+  result          TEXT NOT NULL,
+  prev_hash       TEXT NOT NULL,
+  hash            TEXT NOT NULL
+);
+CREATE INDEX audit_project ON audit_log(project_id, seq);
+
+CREATE TRIGGER audit_no_update BEFORE UPDATE ON audit_log
+BEGIN SELECT RAISE(ABORT, 'audit_log is append-only'); END;
+CREATE TRIGGER audit_no_delete BEFORE DELETE ON audit_log
+BEGIN SELECT RAISE(ABORT, 'audit_log is append-only'); END;
+)sql";
+
 constexpr std::array kMigrations{
     Migration{1, "initial", kV1},
     Migration{2, "conversations", kV2},
+    Migration{3, "audit_log", kV3},
 };
 
 }  // namespace

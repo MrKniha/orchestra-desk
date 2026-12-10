@@ -12,6 +12,7 @@
 #include <QVBoxLayout>
 
 #include "od/ui/Sidebar.hpp"
+#include "od/ui/activity/ActivityPanel.hpp"
 #include "od/ui/chat/ChatView.hpp"
 #include "od/ui/chat/Composer.hpp"
 #include "od/ui/mascot/Mascot.hpp"
@@ -61,7 +62,8 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
 
   rightPanel_ = new QTabWidget(splitter_);
   rightPanel_->setObjectName(QStringLiteral("RightPanel"));
-  rightPanel_->addTab(placeholder(tr("Activity timeline arrives in M4."), rightPanel_), tr("Activity"));
+  activity_ = new ActivityPanel(rightPanel_);
+  rightPanel_->addTab(activity_, tr("Activity"));
   rightPanel_->addTab(placeholder(tr("Artifacts arrive in M7."), rightPanel_), tr("Artifacts"));
   rightPanel_->addTab(placeholder(tr("Agent detail arrives in M9."), rightPanel_), tr("Agent detail"));
   rightPanel_->addTab(placeholder(tr("MCP log arrives in M5."), rightPanel_), tr("MCP log"));
@@ -109,6 +111,12 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   connect(killSwitch_, &QPushButton::clicked, this, &MainWindow::killSwitchRequested);
   statusBar()->addWidget(statusMascot_);
   statusBar()->addWidget(modelLabel_, 1);
+  pending_ = new QPushButton(this);
+  pending_->setObjectName(QStringLiteral("PendingPermissions"));
+  pending_->setFlat(true);
+  pending_->setVisible(false);
+  connect(pending_, &QPushButton::clicked, this, &MainWindow::pendingPermissionsClicked);
+  statusBar()->addPermanentWidget(pending_);
   statusBar()->addPermanentWidget(killSwitch_);
 
   setTabOrder(sidebar_->newChatButton(), sidebar_->searchField());
@@ -155,6 +163,12 @@ void MainWindow::setTokens(const DesignTokens& tokens) {
   for (auto* m : {sidebar_->mascot(), bigMascot_, statusMascot_}) {
     m->setTokens(tokens);
   }
+}
+
+void MainWindow::setPendingPermissions(int count) {
+  pending_->setText(tr("%n waiting for approval", nullptr, count));
+  pending_->setAccessibleName(pending_->text());
+  pending_->setVisible(count > 0);
 }
 
 void MainWindow::setModelLabel(const QString& text) {

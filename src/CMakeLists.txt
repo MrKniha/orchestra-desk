@@ -16,7 +16,16 @@ add_library(od_core STATIC
   core/providers/Provider.cpp
   core/providers/Retry.cpp
   core/providers/Context.cpp
-  core/providers/MockProvider.cpp)
+  core/providers/MockProvider.cpp
+  core/tools/Tool.cpp
+  core/tools/ITool.cpp
+  core/tools/Paths.cpp
+  core/tools/Diff.cpp
+  core/tools/Untrusted.cpp
+  ${PROJECT_SOURCE_DIR}/include/od/core/tools/ToolExecutor.hpp
+  core/tools/ToolExecutor.cpp
+  core/permissions/Permission.cpp
+  core/audit/Audit.cpp)
 add_library(od::core ALIAS od_core)
 target_include_directories(od_core PUBLIC
   ${PROJECT_SOURCE_DIR}/include
@@ -34,14 +43,28 @@ add_library(od_infra STATIC
   infra/db/DbWriteQueue.cpp
   infra/db/AppSchema.cpp
   infra/db/ActivityRepository.cpp
+  infra/db/AuditRepository.cpp
   infra/db/ConversationRepository.cpp
   infra/db/DbReadPool.cpp
   infra/keychain/KeychainSecretStore.cpp
   infra/net/StreamParsers.cpp
   infra/net/HttpClient.cpp
   infra/providers/Adapters.cpp
-  infra/providers/HttpModelProvider.cpp)
+  infra/providers/HttpModelProvider.cpp
+  infra/tools/BuiltinTools.cpp)
 add_library(od::infra ALIAS od_infra)
+target_sources(od_infra PRIVATE infra/sandbox/Sandbox.cpp)
+if(WIN32)
+  target_sources(od_infra PRIVATE infra/sandbox/SandboxWindows.cpp)
+  target_link_libraries(od_infra PRIVATE userenv)
+else()
+  target_sources(od_infra PRIVATE infra/sandbox/PosixConfinement.cpp)
+  if(APPLE)
+    target_sources(od_infra PRIVATE infra/sandbox/SandboxMac.cpp)
+  else()
+    target_sources(od_infra PRIVATE infra/sandbox/SandboxLinux.cpp)
+  endif()
+endif()
 target_link_libraries(od_infra
   PUBLIC od::core spdlog::spdlog Qt6::Core Qt6::Network
   PRIVATE SQLite::SQLite3 ${OD_KEYCHAIN_TARGET} od::options)
@@ -55,6 +78,8 @@ add_library(od_ui STATIC
   ${PROJECT_SOURCE_DIR}/include/od/ui/mascot/Mascot.hpp
   ${PROJECT_SOURCE_DIR}/include/od/ui/chat/ChatView.hpp
   ${PROJECT_SOURCE_DIR}/include/od/ui/chat/Composer.hpp
+  ${PROJECT_SOURCE_DIR}/include/od/ui/permissions/PermissionDialog.hpp
+  ${PROJECT_SOURCE_DIR}/include/od/ui/activity/ActivityPanel.hpp
   ui/MainWindow.cpp
   ui/Sidebar.cpp
   ui/SettingsDialog.cpp
@@ -63,13 +88,16 @@ add_library(od_ui STATIC
   ui/markdown/CodeTokenizer.cpp
   ui/markdown/MarkdownRenderer.cpp
   ui/chat/ChatView.cpp
-  ui/chat/Composer.cpp)
+  ui/chat/Composer.cpp
+  ui/permissions/PermissionDialog.cpp
+  ui/activity/ActivityPanel.cpp)
 add_library(od::ui ALIAS od_ui)
 target_link_libraries(od_ui PUBLIC od::core Qt6::Widgets PRIVATE md4c::md4c od::options)
 
 # app library (AppContext) is separate from main() so tests can construct it.
 add_library(od_app STATIC
   app/AppContext.cpp
+  app/ActivityModel.cpp
   app/ChatModels.cpp
   app/ChatController.cpp
   app/Shell.cpp

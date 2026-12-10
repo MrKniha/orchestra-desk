@@ -8,11 +8,14 @@
 #include "od/ui/MainWindow.hpp"
 #include "od/ui/SettingsDialog.hpp"
 #include "od/ui/Sidebar.hpp"
+#include "od/ui/activity/ActivityPanel.hpp"
 #include "od/ui/chat/ChatView.hpp"
 #include "od/ui/chat/Composer.hpp"
 #include "od/ui/mascot/Mascot.hpp"
+#include "od/ui/permissions/PermissionDialog.hpp"
 #include "od/ui/theme/Theme.hpp"
 
+#include "ActivityModel.hpp"
 #include "AppContext.hpp"
 #include "ChatController.hpp"
 #include "ProviderService.hpp"
@@ -87,11 +90,26 @@ Shell::Shell(AppContext& context, QObject* parent)
   });
   connect(&w, &ui::MainWindow::settingsRequested, this, &Shell::openSettings);
   connect(&w, &ui::MainWindow::killSwitchRequested, this, [this] {
-    context_.logger()->warn("kill switch: stopping all model requests");
     chat_->stopGeneration();
-    context_.providers().cancelAll();
-    window_->showNotice(tr("Kill switch: all requests stopped."));
+    context_.killSwitch();
+    window_->showNotice(tr("Kill switch: all requests and tools stopped."));
   });
+
+  // Tools and permissions (M4). Dialogs open with QDialog::open(), so the window stays usable.
+  prompter_ = new ui::PermissionPrompter(&w);
+  prompter_->setTimeoutSec(context_.config().get<int>("/security/permissionTimeoutSec"));
+  context_.toolExecutor().setPrompter(prompter_);
+  connect(prompter_, &ui::PermissionPrompter::pendingChanged, &w, &ui::MainWindow::setPendingPermissions);
+  connect(&w, &ui::MainWindow::pendingPermissionsClicked, this, [this] {
+    if (auto* d = prompter_->currentDialog()) {
+      d->raise();
+      d->activateWindow();
+    }
+  });
+  activity_ = std::make_unique<ActivityModel>(context_.dbReader(), context_.dbWriter(), context_.eventBus());
+  w.activityPanel()->setModel(activity_.get());
+  c.setTools(&context_.toolExecutor(), &context_.tools(), context_.toolContext());
+  connect(&c, &ChatController::toolStarted, this, [this] { window_->setAssistantState(ui::MascotState::Working); });
   applyProvider();
   providers_->loadKeys();
 
@@ -104,7 +122,10 @@ Shell::Shell(AppContext& context, QObject* parent)
   c.loadConversations();
 }
 
-Shell::~Shell() = default;
+Shell::~Shell() {
+  chat_->stopGeneration();
+  context_.toolExecutor().setPrompter(nullptr);  // the prompter dies with the window
+}
 
 void Shell::show() {
   window_->show();

@@ -56,7 +56,30 @@
       "properties": {
         "allowUnsandboxedExecution": { "type": "boolean" },
         "permissionTimeoutSec": { "type": "integer", "minimum": 0, "description": "0 = never time out" },
-        "loadRemoteImages": { "type": "boolean" }
+        "loadRemoteImages": { "type": "boolean" },
+        "workspace": { "type": "string", "description": "Folder the chat's tools work in. Empty = <data dir>/workspace" },
+        "trustTaintedContext": {
+          "type": "boolean",
+          "description": "Do not force a prompt for risky actions after untrusted content (not recommended)"
+        },
+        "rules": {
+          "type": "array",
+          "description": "Global permission rules (spec 11.2)",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["decision"],
+            "properties": {
+              "id": { "type": "string" },
+              "tool": { "type": "string" },
+              "risk": { "enum": ["read", "write", "delete", "execute", "network", "external_side_effect"] },
+              "paths": { "type": "array", "items": { "type": "string" } },
+              "domains": { "type": "array", "items": { "type": "string" } },
+              "programs": { "type": "array", "items": { "type": "string" } },
+              "decision": { "enum": ["allow", "ask", "deny"] }
+            }
+          }
+        }
       }
     },
     "limits": {

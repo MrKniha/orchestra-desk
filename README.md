@@ -3,7 +3,7 @@
 Natívna desktopová aplikácia AI asistenta pre Windows, Linux a macOS v **C++20 a Qt 6 Widgets**.
 Projekty, orchestrátor a subagenti, Skills, MCP klient, prísny bezpečnostný model a maskot **Bystrík**.
 
-> Stav: **M3 – model provideri a streaming**. Plán milníkov je v [`docs/architecture.md`](docs/architecture.md),
+> Stav: **M4 – nástroje, povolenia, audit a sandbox**. Plán milníkov je v [`docs/architecture.md`](docs/architecture.md),
 > priebeh v [`CHANGELOG.md`](CHANGELOG.md) a [`docs/milestones/`](docs/milestones/).
 
 ## Požiadavky
@@ -51,6 +51,15 @@ V **Settings** (Ctrl+, alebo tlačidlo v sidebare) sa vyberá aktívny provider,
 
 Endpoint musí byť `https`, `http` je povolené iba pre localhost. Kľúč ide iba do OS keychainu.
 
+## Nástroje a bezpečnosť
+
+Chat môže čítať a meniť súbory vo workspace (`security.workspace`, predvolene `<dáta>/workspace`), spúšťať
+programy v sandboxe a sťahovať https stránky. Všetko okrem čítania vo workspace sa pýta cez dialóg povolení;
+Enter neschváli. Kill switch (Ctrl+Shift+K) zastaví všetko. Podrobnosti v [`docs/security.md`](docs/security.md).
+
+Linux potrebuje `bubblewrap`; na Ubuntu 23.10+ aj povolené neprivilegované user namespaces
+(`sysctl kernel.apparmor_restrict_unprivileged_userns=0` alebo AppArmor profil pre `bwrap`).
+
 ## Klávesové skratky
 
 | Skratka | Akcia |
@@ -66,6 +75,7 @@ Endpoint musí byť `https`, `http` je povolené iba pre localhost. Kľúč ide 
 ## Dokumentácia
 
 - [Architektúra](docs/architecture.md)
+- [Bezpečnostný model](docs/security.md)
 - [ADR](docs/adr/)
 - [Milníky](docs/milestones/)
 - [Licencie závislostí](THIRD_PARTY_LICENSES.md)
