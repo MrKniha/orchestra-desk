@@ -4,6 +4,8 @@ if(NOT GTest_FOUND)
 endif()
 find_package(Qt6 ${OD_QT_MIN_VERSION} REQUIRED COMPONENTS Test)
 include(GoogleTest)
+# qt_standard_project_setup makes executables GUI-subsystem on Windows; tests need a console for QTest output.
+set(CMAKE_WIN32_EXECUTABLE OFF)
 
 add_executable(od_unit_tests
   unit/RedactorTest.cpp
