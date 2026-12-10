@@ -166,8 +166,10 @@ class StdioTransport final : public IMcpTransport {
     errLine_ += process_->readAllStandardError().toStdString();
     std::size_t pos = 0;
     while ((pos = errLine_.find('\n')) != std::string::npos) {
+      // Windows servers end lines with \r\n; the log gets the line without its terminator.
+      const std::size_t end = pos > 0 && errLine_[pos - 1] == '\r' ? pos - 1 : pos;
       if (h_.log) {
-        h_.log(errLine_.substr(0, pos));
+        h_.log(errLine_.substr(0, end));
       }
       errLine_.erase(0, pos + 1);
     }
