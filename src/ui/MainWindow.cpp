@@ -8,6 +8,7 @@
 #include <QSplitter>
 #include <QStackedWidget>
 #include <QStatusBar>
+#include <QTabBar>
 #include <QTabWidget>
 #include <QVBoxLayout>
 
@@ -17,6 +18,7 @@
 #include "od/ui/chat/Composer.hpp"
 #include "od/ui/mascot/Mascot.hpp"
 #include "od/ui/mcp/McpPanel.hpp"
+#include "od/ui/projects/ProjectPages.hpp"
 
 namespace od::ui {
 namespace {
@@ -48,14 +50,51 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   auto* centerLayout = new QVBoxLayout(center);
   centerLayout->setContentsMargins(0, 0, 0, 0);
   centerLayout->setSpacing(0);
-  centerStack_ = new QStackedWidget(center);
+  projectTabs_ = new QTabBar(center);
+  projectTabs_->setObjectName(QStringLiteral("ProjectTabs"));
+  projectTabs_->setAccessibleName(tr("Project views"));
+  projectTabs_->setExpanding(false);
+  projectTabs_->setDrawBase(true);
+  for (const auto& t : {tr("Chat"), tr("Overview"), tr("Agents (graph)"), tr("Tasks (board)"), tr("Artifacts"),
+                        tr("Project settings")}) {
+    projectTabs_->addTab(t);
+  }
+  projectTabs_->hide();
+  centerLayout->addWidget(projectTabs_);
+  projectStack_ = new QStackedWidget(center);
+  auto* chatPage = new QWidget(projectStack_);
+  auto* chatLayout = new QVBoxLayout(chatPage);
+  chatLayout->setContentsMargins(0, 0, 0, 0);
+  chatLayout->setSpacing(0);
+  centerStack_ = new QStackedWidget(chatPage);
   emptyState_ = buildEmptyState();
   chatView_ = new ChatView(centerStack_);
   centerStack_->addWidget(emptyState_);
   centerStack_->addWidget(chatView_);
-  composer_ = new Composer(center);
-  centerLayout->addWidget(centerStack_, 1);
-  centerLayout->addWidget(composer_);
+  composer_ = new Composer(chatPage);
+  chatLayout->addWidget(centerStack_, 1);
+  chatLayout->addWidget(composer_);
+  projectStack_->addWidget(chatPage);
+  overview_ = new ProjectOverviewPage(projectStack_);
+  projectStack_->addWidget(overview_);
+  projectStack_->addWidget(
+      placeholder(tr("Agents and their graph arrive with multi-agent orchestration (M8/M9)."), projectStack_));
+  projectStack_->addWidget(
+      placeholder(tr("The task board arrives with multi-agent orchestration (M8/M9)."), projectStack_));
+  artifacts_ = new ArtifactsPage(projectStack_);
+  projectStack_->addWidget(artifacts_);
+  projectSettings_ = new ProjectSettingsPage(projectStack_);
+  projectStack_->addWidget(projectSettings_);
+  centerLayout->addWidget(projectStack_, 1);
+  connect(projectTabs_, &QTabBar::currentChanged, this, [this](int i) {
+    projectStack_->setCurrentIndex(i);
+    emit projectTabChanged(i);
+  });
+  connect(overview_, &ProjectOverviewPage::artifactsRequested, this, [this] { showProjectTab(ArtifactsTab); });
+  connect(overview_, &ProjectOverviewPage::timelineRequested, this, [this] {
+    rightPanel_->show();
+    rightPanel_->setCurrentWidget(activity_);
+  });
   connect(chatView_, &ChatView::editRequested, this, [this](const QString& id, const QString& text) {
     composer_->setEditing(id);
     composer_->setText(text);
@@ -65,7 +104,9 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   rightPanel_->setObjectName(QStringLiteral("RightPanel"));
   activity_ = new ActivityPanel(rightPanel_);
   rightPanel_->addTab(activity_, tr("Activity"));
-  rightPanel_->addTab(placeholder(tr("Artifacts arrive in M7."), rightPanel_), tr("Artifacts"));
+  rightPanel_->addTab(
+      placeholder(tr("Open a project to see its versioned artifacts in its Artifacts tab."), rightPanel_),
+      tr("Artifacts"));
   rightPanel_->addTab(placeholder(tr("Agent detail arrives in M9."), rightPanel_), tr("Agent detail"));
   mcp_ = new McpPanel(rightPanel_);
   rightPanel_->addTab(mcp_, tr("MCP"));
@@ -80,6 +121,12 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   newChat->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_N));
   connect(newChat, &QAction::triggered, this, &MainWindow::newChatRequested);
   addAction(newChat);
+
+  auto* newProject = new QAction(tr("New project"), this);
+  newProject->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_N));
+  connect(newProject, &QAction::triggered, this, &MainWindow::newProjectRequested);
+  addAction(newProject);
+  connect(sidebar_, &Sidebar::newProjectRequested, this, &MainWindow::newProjectRequested);
 
   auto* toggleRight = new QAction(tr("Toggle right panel"), this);
   toggleRight->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_Period));
@@ -194,6 +241,17 @@ void MainWindow::setAssistantState(MascotState state) {
 
 void MainWindow::showNotice(const QString& text, int timeoutMs) {
   statusBar()->showMessage(text, timeoutMs);
+}
+
+void MainWindow::showProject(const QString& name) {
+  projectTabs_->setVisible(!name.isEmpty());
+  setWindowTitle(name.isEmpty() ? tr("Orchestra Desk") : tr("%1 – Orchestra Desk").arg(name));
+  showProjectTab(ChatTab);
+}
+
+void MainWindow::showProjectTab(ProjectTab tab) {
+  projectTabs_->setCurrentIndex(tab);
+  projectStack_->setCurrentIndex(tab);
 }
 
 void MainWindow::showEmptyState(bool empty) {

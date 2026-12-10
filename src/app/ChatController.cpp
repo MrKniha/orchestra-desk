@@ -30,15 +30,18 @@ struct BranchData {
 ChatController::ChatController(infra::db::DbWriteQueue& writer, infra::db::DbReadPool& reader,
                                core::events::EventBus& bus, const core::util::IClock& clock,
                                core::util::UuidV7Generator& ids, QObject* parent)
-    : QObject(parent), writer_(writer), reader_(reader), bus_(bus), clock_(clock), ids_(ids) {
+    : QObject(parent), writer_(&writer), reader_(&reader), bus_(bus), clock_(clock), ids_(ids) {
   qRegisterMetaType<std::vector<core::chat::SearchHit>>();
 }
 
 void ChatController::loadConversations() {
-  reader_.read(
-      [](Database& db) { return ConversationRepository::list(db, std::nullopt); }, this,
-      [this](std::vector<ConversationSummary> list) { conversations_.reset(std::move(list), clock_.wallTimeUs()); },
-      [this](const std::string& e) { emit storageError(QString::fromStdString(e)); });
+  reader_->read([project = project_](Database& db) { return ConversationRepository::list(db, project); }, this,
+                [this, scope = scopeSerial_](std::vector<ConversationSummary> list) {
+                  if (scope == scopeSerial_) {
+                    conversations_.reset(std::move(list), clock_.wallTimeUs());
+                  }
+                },
+                [this](const std::string& e) { emit storageError(QString::fromStdString(e)); });
 }
 
 void ChatController::newChat() {
@@ -62,10 +65,10 @@ void ChatController::reloadMessages() {
   const auto generation = ++loadGeneration_;
   const std::string id = current_.toStdString();
   // Make sure our own pending writes are visible to the reader first.
-  reader_.read(
+  reader_->read(
       // Runs on a pool thread and may outlive this controller: capture the writer, never `this`.
-      [&writer = writer_, id](Database& db) {
-        writer.flush();
+      [writer = writer_, id](Database& db) {
+        writer->flush();
         BranchData d;
         d.branch = ConversationRepository::activeBranch(db, id);
         for (const auto& m : d.branch) {
@@ -118,9 +121,9 @@ void ChatController::sendUserMessage(const QString& text) {
   }
   const std::int64_t now = clock_.wallTimeUs();
   if (current_.isEmpty()) {
-    ConversationSummary c{ids_.next(), std::nullopt, core::chat::titleFromFirstMessage(trimmed.toStdString()),
-                          now,         now,          false};
-    writer_.post([c](Database& db) { ConversationRepository::create(db, c); });
+    ConversationSummary c{ids_.next(), project_, core::chat::titleFromFirstMessage(trimmed.toStdString()),
+                          now,         now,      false};
+    writer_->post([c](Database& db) { ConversationRepository::create(db, c); });
     conversations_.upsert(c, now);
     current_ = QString::fromStdString(c.id);
     ++loadGeneration_;
@@ -144,6 +147,27 @@ void ChatController::setTools(core::tools::ToolExecutor* executor, const core::t
   executor_ = registry != nullptr ? executor : nullptr;
   registry_ = registry;
   toolContext_ = std::move(context);
+}
+
+void ChatController::setScope(Scope scope) {
+  stopGeneration();  // the partial answer is saved where it belongs before the storage switches
+  ++scopeSerial_;
+  writer_ = scope.writer;
+  reader_ = scope.reader;
+  project_ = scope.projectId.empty() ? std::nullopt : std::optional<std::string>(scope.projectId);
+  toolContext_ = std::move(scope.tools);
+  toolFilter_ = std::move(scope.toolFilter);
+  instructions_ = std::move(scope.instructions);
+  conversations_.reset({}, clock_.wallTimeUs());
+  newChat();
+  loadConversations();
+}
+
+void ChatController::updateScope(core::tools::ToolContext tools,
+                                 std::function<bool(const core::tools::ITool&)> toolFilter, std::string instructions) {
+  toolContext_ = std::move(tools);
+  toolFilter_ = std::move(toolFilter);
+  instructions_ = std::move(instructions);
 }
 
 void ChatController::startGeneration() {
@@ -181,11 +205,13 @@ void ChatController::startGeneration() {
   }
   p::ModelRequest request;
   request.model = model_;
-  request.system = options_.systemPrompt;
+  request.system = instructions_.empty()           ? options_.systemPrompt
+                   : options_.systemPrompt.empty() ? instructions_
+                                                   : options_.systemPrompt + "\n\n" + instructions_;
   request.maxTokens = options_.maxOutputTokens;
   request.messages = std::move(fit.messages);
   if (executor_ != nullptr && caps.toolUse) {
-    request.tools = registry_->definitions();
+    request.tools = toolFilter_ ? registry_->definitions(toolFilter_) : registry_->definitions();
     std::string rules(core::tools::securityRules());
     if (systemContext_) {
       if (const auto extra = systemContext_(); !extra.empty()) {
@@ -248,6 +274,12 @@ void ChatController::runNextTool() {
   call.toolName = use.toolName;
   call.arguments = use.input.is_object() ? use.input : nlohmann::json::object();
   call.requestedByAgent = "chat";
+  if (const auto* tool = registry_->find(use.toolName); toolFilter_ && (tool == nullptr || !toolFilter_(*tool))) {
+    onToolDone(core::tools::ToolResult{false, "tool not available in this project: " + use.toolName,
+                                       nlohmann::json::object(), false},
+               false);
+    return;
+  }
   core::tools::ToolContext context = toolContext_;
   context.agentId = "chat";
   context.taskId = g.message.conversationId;
@@ -325,7 +357,7 @@ void ChatController::onStreamEvent(const core::providers::StreamEvent& e) {
     case Kind::Reasoning: {
       // Neutral marker only; reasoning content never reaches us (ADR-0003 point 6).
       core::events::ActivityEvent ev;
-      ev.projectId = "global";
+      ev.projectId = toolContext_.projectId;
       ev.type = core::events::EventType::ModelReasoned;
       ev.status = core::events::EventStatus::Ok;
       ev.summary = "Model reasoned";
@@ -405,7 +437,7 @@ void ChatController::finishGeneration(core::events::EventStatus status, const st
   const std::int64_t now = clock_.wallTimeUs();
   const QString conversation = QString::fromStdString(g.message.conversationId);
   if (!g.message.text.empty()) {
-    writer_.post([m = g.message](Database& db) { ConversationRepository::appendMessage(db, m); });
+    writer_->post([m = g.message](Database& db) { ConversationRepository::appendMessage(db, m); });
     touch(g.message.conversationId, now);
   }
   if (conversation == current_ &&
@@ -414,7 +446,7 @@ void ChatController::finishGeneration(core::events::EventStatus status, const st
   }
 
   core::events::ActivityEvent ev;
-  ev.projectId = "global";
+  ev.projectId = toolContext_.projectId;
   ev.type = core::events::EventType::Message;
   ev.status = status;
   ev.summary = "assistant message in " + g.message.conversationId;
@@ -432,12 +464,12 @@ void ChatController::finishGeneration(core::events::EventStatus status, const st
 void ChatController::appendMessage(const std::optional<std::string>& parentId, Role role, const QString& text) {
   const std::int64_t now = clock_.wallTimeUs();
   Message m{ids_.next(), current_.toStdString(), parentId, role, text.toStdString(), now, std::nullopt};
-  writer_.post([m](Database& db) { ConversationRepository::appendMessage(db, m); });
+  writer_->post([m](Database& db) { ConversationRepository::appendMessage(db, m); });
   messages_.append({m, 1, 1});
   touch(m.conversationId, now);
 
   core::events::ActivityEvent e;
-  e.projectId = "global";
+  e.projectId = toolContext_.projectId;
   e.type = core::events::EventType::Message;
   e.status = core::events::EventStatus::Ok;
   e.summary = std::string(core::chat::toString(role)) + " message in " + m.conversationId;
@@ -463,7 +495,7 @@ void ChatController::editAndResend(const QString& messageId, const QString& newT
 void ChatController::switchBranch(const QString& messageId, int delta) {
   const std::string id = messageId.toStdString();
   const std::string conv = current_.toStdString();
-  writer_.post([id, conv, delta](Database& db) {
+  writer_->post([id, conv, delta](Database& db) {
     const auto sib = ConversationRepository::siblings(db, id);
     const auto it = std::find(sib.begin(), sib.end(), id);
     if (it == sib.end()) {
@@ -486,7 +518,7 @@ void ChatController::renameConversation(const QString& id, const QString& title)
   const std::int64_t now = clock_.wallTimeUs();
   c->title = t.toStdString();
   conversations_.upsert(*c, now);
-  writer_.post(
+  writer_->post(
       [id = c->id, title = c->title, now](Database& db) { ConversationRepository::rename(db, id, title, now); });
 }
 
@@ -497,7 +529,7 @@ void ChatController::setPinned(const QString& id, bool pinned) {
   }
   c->pinned = pinned;
   conversations_.upsert(*c, clock_.wallTimeUs());
-  writer_.post([id = c->id, pinned](Database& db) { ConversationRepository::setPinned(db, id, pinned); });
+  writer_->post([id = c->id, pinned](Database& db) { ConversationRepository::setPinned(db, id, pinned); });
 }
 
 void ChatController::deleteConversation(const QString& id) {
@@ -505,7 +537,7 @@ void ChatController::deleteConversation(const QString& id) {
     stopGeneration();
   }
   conversations_.remove(id, clock_.wallTimeUs());
-  writer_.post([id = id.toStdString()](Database& db) { ConversationRepository::remove(db, id); });
+  writer_->post([id = id.toStdString()](Database& db) { ConversationRepository::remove(db, id); });
   if (id == current_) {
     newChat();
   }
@@ -513,9 +545,9 @@ void ChatController::deleteConversation(const QString& id) {
 
 void ChatController::search(const QString& text) {
   const std::string q = text.toStdString();
-  reader_.read(
-      [&writer = writer_, q](Database& db) {
-        writer.flush();  // include messages sent a moment ago
+  reader_->read(
+      [writer = writer_, q](Database& db) {
+        writer->flush();  // include messages sent a moment ago
         return ConversationRepository::search(db, q);
       },
       this, [this, text](std::vector<core::chat::SearchHit> hits) { emit searchResults(text, hits); },

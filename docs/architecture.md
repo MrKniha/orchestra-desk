@@ -44,11 +44,11 @@ Pravidlá závislostí:
 | core | audit | `AuditEntry`, `AuditLog`, `AuditVerifier` | M4 |
 | core | config | `ConfigStore` (+ `config.schema.json`), `ISecretStore` | **M1** |
 | core | storage | `Database`, `Migration`, `*Repository` | M1 |
-| core | projects | `Project`, `ProjectManager`, `ProjectExporter` | M7 |
+| core / infra / app | projects | `ProjectInfo`, `ProjectStore` (export/import `.odproj`), `ProjectsManager` | **M7** |
 | core | agents | `Agent`, `AgentRuntime`, `AgentState`, `AgentBudget` | M8 |
 | core | orchestrator | `Orchestrator`, `Plan`, `OrchestratorTools` | M8 |
 | core | scheduler | `Task`, `TaskGraph`, `TaskScheduler` | M8 |
-| core | artifacts | `Artifact`, `ArtifactVersion`, `ArtifactStore` | M7 |
+| infra | artifacts | `ArtifactRepository`, `ArtifactVersion`, nástroj `artifact.save` (app) | **M7** |
 | core | bus | `AgentMessage`, `Mailbox`, `AgentBus`, `HandoffPrompt` | M8 |
 | core | events | `EventBus`, `ActivityEvent` | **M1** |
 | core | util | `IClock`, `UuidV7Generator`, `writeFileAtomic` (M1), `Inbox` (M3) | **M1**, **M3** |
@@ -129,7 +129,7 @@ flowchart LR
     EB -- published (queued) --> UI["Timeline / maskot / stavový riadok"]
 ```
 
-Konfigurácia: `defaults (embedded) < config.json < projekt (M7) < ORCHESTRA_* < CLI`. Každá vrstva sa validuje
+Konfigurácia: `defaults (embedded) < config.json < ORCHESTRA_* < CLI`; projekt (M7) má vlastné vlastnosti, pravidlá a limity v `project.db`. Každá vrstva sa validuje
 proti `resources/config/config.schema.json`. Schéma aj defaulty sa pri builde vkladajú do binárky (`cmake/OdEmbed.cmake`).
 Tajomstvá idú iba cez `ISecretStore` (OS keychain).
 
@@ -251,4 +251,30 @@ flowchart LR
 - `infra/skills`: `SkillStore` (staging, import, inštalácia, verzie, overenie hashov), `SkillTools`.
 - `app/Shell::openSkills` spúšťa operácie úložiska na pool vlákne a výsledok vracia cez `Inbox` dialógu;
   `ui/skills`: `SkillsDialog`, `SkillPreviewDialog`.
+
+## 15. Projekty (M7, ADR-0012)
+
+```mermaid
+flowchart LR
+    SB[Sidebar: Projekty] --> SH[Shell]
+    SH -->|pool + Inbox| PM[ProjectsManager]
+    PM --> PS[(ProjectStore<br/>projects.json)]
+    PM --> SESS[ProjectSession<br/>DbWriteQueue + DbReadPool]
+    SESS --> PDB[(project.db)]
+    BUS[EventBus] -->|projectId| SESS
+    TE[ToolExecutor audit] -->|projectId| SESS
+    SH -->|setScope| CC[ChatController]
+    CC --> SESS
+    TE -->|setProjectPolicy| POL[politika projektu]
+    AS[artifact.save] --> SESS
+    PS -->|export / import| ODP[.odproj<br/>manifest + hashe]
+```
+
+- `core/projects`: `ProjectInfo` (meta), `slugify`, šablóny povolení, `stripSecrets`, `parseManifest`.
+- `infra/projects/ProjectStore`: index, vytvorenie, úprava, kôš, export a import `.odproj`;
+  `infra/db/ArtifactRepository`: verzie, pôvod, overenie hashu, obnovenie, FTS; `infra/archive/Zip`: rozbaľovanie
+  so zip-slip ochranou (zdieľané so skills) a zápis ZIP.
+- `app/ProjectsManager`: otvorené projekty, smerovanie udalostí a auditu, politika, filter nástrojov,
+  `artifact.save`. `app/ShellProjects.cpp`: wizard, projektový pohľad, prehľad, artefakty, nastavenia, export
+  a import. `ui/projects`: `NewProjectDialog`, `ProjectOverviewPage`, `ArtifactsPage`, `ProjectSettingsPage`.
 

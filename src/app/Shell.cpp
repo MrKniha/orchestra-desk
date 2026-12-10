@@ -119,10 +119,12 @@ Shell::Shell(AppContext& context, QObject* parent)
   activity_ = std::make_unique<ActivityModel>(context_.dbReader(), context_.dbWriter(), context_.eventBus());
   w.activityPanel()->setModel(activity_.get());
   c.setTools(&context_.toolExecutor(), &context_.tools(), context_.toolContext());
+  c.updateScope(context_.toolContext(), globalToolFilter(), {});
   connect(&c, &ChatController::toolStarted, this, [this] { window_->setAssistantState(ui::MascotState::Working); });
   applyProvider();
   providers_->loadKeys();
   wireMcp();
+  wireProjects();
 
   // Splitter widths survive restarts (spec 5.1).
   QSettings settings;
@@ -135,6 +137,10 @@ Shell::Shell(AppContext& context, QObject* parent)
 
 Shell::~Shell() {
   chat_->stopGeneration();
+  disconnect(&context_.eventBus(), nullptr, this, nullptr);
+  // Pending prompts answer Deny now, while the window that shows their count is still whole.
+  prompter_->cancelAll();
+  disconnect(prompter_, nullptr, nullptr, nullptr);
   disconnect(&context_.mcp(), nullptr, this, nullptr);
   context_.toolExecutor().setPrompter(nullptr);  // the prompter dies with the window
 }

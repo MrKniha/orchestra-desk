@@ -2,6 +2,7 @@
 
 #include <atomic>
 #include <filesystem>
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -68,6 +69,9 @@ class ToolRegistry {
   // Accepts "source:name", the plain name (builtin first) or the model's spelling.
   [[nodiscard]] ITool* find(const std::string& nameOrModelName) const;
   [[nodiscard]] std::vector<providers::ToolDefinition> definitions() const;
+  // Only the tools `include` accepts (a project offers only its MCP servers and skills).
+  [[nodiscard]] std::vector<providers::ToolDefinition> definitions(
+      const std::function<bool(const ITool&)>& include) const;
 
  private:
   std::map<std::string, std::unique_ptr<ITool>> tools_;

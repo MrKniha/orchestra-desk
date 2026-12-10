@@ -2,6 +2,7 @@
 
 #include <atomic>
 #include <functional>
+#include <map>
 #include <memory>
 #include <set>
 #include <string>
@@ -55,6 +56,9 @@ class ToolExecutor final : public QObject {
 
   void setPolicy(permissions::Policy policy);
   [[nodiscard]] const permissions::Policy& policy() const { return policy_; }
+  // Calls whose context names this project are decided by its policy (its roots and rules) instead (spec 9.1).
+  void setProjectPolicy(const std::string& projectId, permissions::Policy policy);
+  void clearProjectPolicy(const std::string& projectId);
   void setPrompter(IPermissionPrompter* prompter);
 
   void run(ToolCall call, ToolContext context, bool tainted, Done done);
@@ -79,6 +83,7 @@ class ToolExecutor final : public QObject {
   Sanitizer sanitizer_;
   IPermissionPrompter* prompter_ = nullptr;
   permissions::Policy policy_;
+  std::map<std::string, permissions::Policy> projectPolicies_;
   std::vector<permissions::Grant> grants_;
   std::set<std::shared_ptr<Run>> running_;
   QThreadPool pool_;

@@ -3,7 +3,7 @@
 Natívna desktopová aplikácia AI asistenta pre Windows, Linux a macOS v **C++20 a Qt 6 Widgets**.
 Projekty, orchestrátor a subagenti, Skills, MCP klient, prísny bezpečnostný model a maskot **Bystrík**.
 
-> Stav: **M6 – Skills**. Plán milníkov je v [`docs/architecture.md`](docs/architecture.md),
+> Stav: **M7 – Projekty**. Plán milníkov je v [`docs/architecture.md`](docs/architecture.md),
 > priebeh v [`CHANGELOG.md`](CHANGELOG.md) a [`docs/milestones/`](docs/milestones/).
 
 ## Požiadavky
@@ -74,11 +74,20 @@ s hashmi, oprávnenia, pôvod), verzie a rollback. Model vidí len mená a popis
 načíta, keď ho potrebuje. Skripty skills bežia iba v sandboxe a prvé spustenie každého skriptu ukáže jeho obsah.
 Import z git URL potrebuje nainštalovaný `git`. Podrobnosti v [ADR-0011](docs/adr/0011-skills.md).
 
+## Projekty
+
+Ctrl+Shift+N alebo „New project“: názov, priečinok a šablóna povolení. Projekt má vlastné chaty, workspace,
+artefakty s verziami, skills, MCP servery, pravidlá, limity a audit log v priečinku s `project.db`
+(predvolene `Documents/OrchestraDesk/Projects`, mení sa cez `projects.root`). Export do `.odproj` neobsahuje
+tajomstvá; pri importe sú MCP servery a skills projektu vypnuté a nedôveryhodné, kým ich neschváliš.
+Podrobnosti v [ADR-0012](docs/adr/0012-projects.md).
+
 ## Klávesové skratky
 
 | Skratka | Akcia |
 |---|---|
 | Ctrl+N | nový chat |
+| Ctrl+Shift+N | nový projekt |
 | Ctrl+F | vyhľadávanie v histórii |
 | Ctrl+. | skryť/zobraziť pravý panel |
 | Ctrl+Shift+K | kill switch (zastaví aj všetky streamy) |

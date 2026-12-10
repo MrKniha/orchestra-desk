@@ -10,13 +10,17 @@ class QLabel;
 class QPushButton;
 class QSplitter;
 class QStackedWidget;
+class QTabBar;
 class QTabWidget;
 class QWidget;
 
 namespace od::ui {
 
 class ActivityPanel;
+class ArtifactsPage;
 class McpPanel;
+class ProjectOverviewPage;
+class ProjectSettingsPage;
 class ChatView;
 class Composer;
 class MascotWidget;
@@ -54,6 +58,15 @@ class MainWindow final : public QMainWindow {
   [[nodiscard]] QWidget* emptyState() const noexcept { return emptyState_; }
   [[nodiscard]] MascotWidget* bigMascot() const noexcept { return bigMascot_; }
 
+  // Spec 5.8: with a project open, the center gets tabs Chat, Overview, Agents, Tasks, Artifacts, Settings.
+  enum ProjectTab : int { ChatTab = 0, OverviewTab, AgentsTab, TasksTab, ArtifactsTab, SettingsTab };
+  void showProject(const QString& name);  // empty name = no project (tabs hidden, chat shown)
+  void showProjectTab(ProjectTab tab);
+  [[nodiscard]] QTabBar* projectTabs() const noexcept { return projectTabs_; }
+  [[nodiscard]] ProjectOverviewPage* overviewPage() const noexcept { return overview_; }
+  [[nodiscard]] ArtifactsPage* artifactsPage() const noexcept { return artifacts_; }
+  [[nodiscard]] ProjectSettingsPage* projectSettingsPage() const noexcept { return projectSettings_; }
+
  public slots:
   void toggleRightPanel();
 
@@ -63,6 +76,8 @@ class MainWindow final : public QMainWindow {
   void settingsRequested();
   void skillsRequested();
   void pendingPermissionsClicked();
+  void newProjectRequested();
+  void projectTabChanged(int tab);
 
  private:
   QWidget* buildEmptyState();
@@ -82,6 +97,11 @@ class MainWindow final : public QMainWindow {
   ActivityPanel* activity_ = nullptr;
   McpPanel* mcp_ = nullptr;
   QPushButton* mcpStatus_ = nullptr;
+  QTabBar* projectTabs_ = nullptr;
+  QStackedWidget* projectStack_ = nullptr;
+  ProjectOverviewPage* overview_ = nullptr;
+  ArtifactsPage* artifacts_ = nullptr;
+  ProjectSettingsPage* projectSettings_ = nullptr;
 };
 
 }  // namespace od::ui

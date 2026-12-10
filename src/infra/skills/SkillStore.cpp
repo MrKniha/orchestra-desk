@@ -4,14 +4,13 @@
 #include <random>
 #include <stdexcept>
 
-#include <zip.h>
-
 #include <QDateTime>
 #include <QProcess>
 #include <QProcessEnvironment>
 #include <QStandardPaths>
 
 #include "od/core/util/AtomicFile.hpp"
+#include "od/infra/archive/Zip.hpp"
 
 namespace od::infra::skills {
 namespace {
@@ -42,34 +41,6 @@ void copyTree(const fs::path& from, const fs::path& to) {
       fs::copy_file(it->path(), to / rel, fs::copy_options::overwrite_existing);
     }
   }
-}
-
-// A zip entry name that stays inside the target folder (zip-slip), as a relative path, or nothing.
-std::optional<fs::path> safeEntry(std::string name) {
-  std::replace(name.begin(), name.end(), '\\', '/');
-  if (name.empty() || name[0] == '/' || name.find(':') != std::string::npos) {
-    return std::nullopt;
-  }
-  fs::path rel;
-  std::size_t start = 0;
-  while (start <= name.size()) {
-    const auto slash = name.find('/', start);
-    const auto part = name.substr(start, slash == std::string::npos ? std::string::npos : slash - start);
-    if (part == "..") {
-      return std::nullopt;
-    }
-    if (!part.empty() && part != ".") {
-      rel /= u8(part);
-    }
-    if (slash == std::string::npos) {
-      break;
-    }
-    start = slash + 1;
-  }
-  if (rel.empty()) {
-    return std::nullopt;
-  }
-  return rel;
 }
 
 std::string runGit(const QStringList& args, const fs::path& cwd, const std::atomic<bool>* cancel, int& exitCode) {
@@ -247,83 +218,14 @@ StagedSkill SkillStore::stageFolder(const fs::path& folder) {
 }
 
 StagedSkill SkillStore::stageZip(const fs::path& zipPath) {
-  std::error_code ec;
-  const auto size = fs::file_size(zipPath, ec);
-  if (ec || size > limits_.maxZipBytes) {
-    throw std::runtime_error(ec ? "cannot read " + zipPath.string() : "the ZIP file is too large");
-  }
-  int err = 0;
-  zip_t* z = zip_open(zipPath.string().c_str(), ZIP_RDONLY, &err);
-  if (z == nullptr) {
-    throw std::runtime_error("not a valid ZIP file: " + zipPath.string());
-  }
   const auto dir = newStagingDir();
-  const auto fail = [&](const std::string& why) {
-    zip_close(z);
+  try {
+    archive::unpackZip(zipPath, dir, {limits_.maxZipBytes, limits_.maxUnpackedBytes, limits_.maxZipEntries});
+  } catch (const std::exception&) {
+    std::error_code ec;
     fs::remove_all(dir, ec);
-    throw std::runtime_error(why);
-  };
-  const auto n = zip_get_num_entries(z, 0);
-  if (n < 0 || static_cast<std::uint64_t>(n) > limits_.maxZipEntries) {
-    fail("the ZIP file has too many entries");
+    throw;
   }
-  std::uint64_t total = 0;
-  for (zip_int64_t i = 0; i < n; ++i) {
-    zip_stat_t st;
-    if (zip_stat_index(z, static_cast<zip_uint64_t>(i), 0, &st) != 0) {
-      fail("cannot read ZIP entry " + std::to_string(i));
-    }
-    const std::string name = st.name;
-    const auto rel = safeEntry(name);
-    if (!rel) {
-      fail("unsafe path in the ZIP file: " + name);
-    }
-    zip_uint8_t os = 0;
-    zip_uint32_t attrs = 0;
-    if (zip_file_get_external_attributes(z, static_cast<zip_uint64_t>(i), 0, &os, &attrs) == 0 &&
-        os == ZIP_OPSYS_UNIX && ((attrs >> 16) & 0170000) == 0120000) {
-      fail("symbolic link in the ZIP file: " + name);
-    }
-    if (!name.empty() && (name.back() == '/' || name.back() == '\\')) {
-      fs::create_directories(dir / *rel);
-      continue;
-    }
-    total += st.size;
-    if (total > limits_.maxUnpackedBytes) {
-      fail("the ZIP file unpacks to more than " + std::to_string(limits_.maxUnpackedBytes / (1024 * 1024)) + " MiB");
-    }
-    fs::create_directories((dir / *rel).parent_path());
-    zip_file_t* f = zip_fopen_index(z, static_cast<zip_uint64_t>(i), 0);
-    if (f == nullptr) {
-      fail("cannot open ZIP entry " + name);
-    }
-    std::ofstream out(dir / *rel, std::ios::binary);
-    char buf[64 * 1024];
-    std::uint64_t written = 0;
-    for (;;) {
-      const auto got = zip_fread(f, buf, sizeof buf);
-      if (got < 0) {
-        zip_fclose(f);
-        fail("corrupt ZIP entry " + name);
-      }
-      if (got == 0) {
-        break;
-      }
-      written += static_cast<std::uint64_t>(got);
-      if (written > st.size) {  // the header lied (zip bomb)
-        zip_fclose(f);
-        fail("ZIP entry larger than declared: " + name);
-      }
-      out.write(buf, static_cast<std::streamsize>(got));
-    }
-    zip_fclose(f);
-#if !defined(_WIN32)
-    if (os == ZIP_OPSYS_UNIX && ((attrs >> 16) & 0100) != 0) {
-      fs::permissions(dir / *rel, fs::perms::owner_exec, fs::perm_options::add, ec);
-    }
-#endif
-  }
-  zip_close(z);
   return finishStaging(dir, {"zip", zipPath.string(), {}}, true);
 }
 

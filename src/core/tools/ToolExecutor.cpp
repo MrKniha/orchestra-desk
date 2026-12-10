@@ -77,6 +77,14 @@ void ToolExecutor::setPolicy(permissions::Policy policy) {
   policy_ = std::move(policy);
 }
 
+void ToolExecutor::setProjectPolicy(const std::string& projectId, permissions::Policy policy) {
+  projectPolicies_[projectId] = std::move(policy);
+}
+
+void ToolExecutor::clearProjectPolicy(const std::string& projectId) {
+  projectPolicies_.erase(projectId);
+}
+
 void ToolExecutor::setPrompter(IPermissionPrompter* prompter) {
   prompter_ = prompter;
 }
@@ -170,7 +178,9 @@ void ToolExecutor::decide(const std::shared_ptr<Run>& r) {
   q.taskId = r->context.taskId;
   q.tainted = r->tainted;
   r->request = q;
-  permissions::Verdict v = permissions::decide(policy_, grants_, q);
+  const auto project = projectPolicies_.find(q.projectId);
+  permissions::Verdict v =
+      permissions::decide(project != projectPolicies_.end() ? project->second : policy_, grants_, q);
   if (p.alwaysAsk && v.decision == Decision::Allow) {
     v = {Decision::Ask, p.askReason.empty() ? std::string("this tool always asks") : p.askReason};
   }

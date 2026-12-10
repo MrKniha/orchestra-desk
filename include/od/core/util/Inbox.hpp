@@ -44,4 +44,9 @@ class Inbox final : public QObject {
   Address address_;
 };
 
+// Call on the sending thread after building a task and again first thing in the task, before it reads its captures.
+// QThreadPool hands queued tasks to a busy worker through futexes that ThreadSanitizer cannot see; this std::mutex
+// makes that hand-off visible. Costs one uncontended lock.
+void handoffFence();
+
 }  // namespace od::core::util
