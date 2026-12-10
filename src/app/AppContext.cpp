@@ -3,6 +3,7 @@
 #include <random>
 
 #include <QStandardPaths>
+#include <QThreadPool>
 
 #include "od/core/BuildInfo.hpp"
 #include "od/core/permissions/Permission.hpp"
@@ -315,6 +316,22 @@ void AppContext::applySecurityConfig() {
     mcp_->setRoots({workspace.string()});
     mcp_->setWorkspace(workspace.string());
   }
+}
+
+void AppContext::saveConfigAsync() {
+  const std::uint64_t seq = ++configSaveSeq_;
+  QThreadPool::globalInstance()->start([store = *config_, logger = logger_, saves = configSaves_, seq] {
+    const std::lock_guard lock(saves->mutex);
+    if (seq < saves->written) {
+      return;  // a newer snapshot is already on disk
+    }
+    try {
+      store.save();
+      saves->written = seq;
+    } catch (const std::exception& e) {
+      logger->error("config save failed: {}", e.what());
+    }
+  });
 }
 
 AppContext::~AppContext() {
