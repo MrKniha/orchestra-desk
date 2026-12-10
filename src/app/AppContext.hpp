@@ -1,9 +1,11 @@
 #pragma once
 
 #include <atomic>
+#include <cstdint>
 #include <filesystem>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -61,6 +63,9 @@ class AppContext {
   [[nodiscard]] std::filesystem::path appDbPath() const { return dataDir_ / "app.db"; }
   [[nodiscard]] const std::shared_ptr<spdlog::logger>& logger() const noexcept { return logger_; }
   [[nodiscard]] core::config::ConfigStore& config() noexcept { return *config_; }
+  // Writes a copy of the config on a pool thread (the GUI thread never does file I/O, spec 3.3.1). Saves are
+  // serialized and an older snapshot never overwrites a newer one.
+  void saveConfigAsync();
   [[nodiscard]] const std::vector<std::string>& configProblems() const noexcept { return configProblems_; }
   [[nodiscard]] core::config::ISecretStore& secrets() noexcept { return *secrets_; }
   [[nodiscard]] core::events::EventBus& eventBus() noexcept { return *eventBus_; }
@@ -103,6 +108,12 @@ class AppContext {
   [[nodiscard]] std::function<void(core::audit::AuditEntry)> auditSink();
 
  private:
+  struct ConfigSaves {
+    std::mutex mutex;
+    std::uint64_t written = 0;
+  };
+  std::shared_ptr<ConfigSaves> configSaves_ = std::make_shared<ConfigSaves>();
+  std::uint64_t configSaveSeq_ = 0;  // GUI thread only
   AppOptions options_;
   std::filesystem::path dataDir_;
   std::filesystem::path configDir_;

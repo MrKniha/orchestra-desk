@@ -327,14 +327,7 @@ void Shell::persistConfig(const char* pointer, const QString& value) {
 }
 
 void Shell::saveConfig() {
-  // Copy, then write on a pool thread: the GUI thread never does file I/O (spec 3.3.1).
-  QThreadPool::globalInstance()->start([store = context_.config(), logger = context_.logger()] {
-    try {
-      store.save();
-    } catch (const std::exception& e) {
-      logger->error("config save failed: {}", e.what());
-    }
-  });
+  context_.saveConfigAsync();
 }
 
 void Shell::wireMcp() {
