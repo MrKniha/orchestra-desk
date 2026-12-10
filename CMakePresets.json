@@ -152,7 +152,9 @@
         "od_fuzz_provider_stream",
         "od_fuzz_jsonrpc",
         "od_fuzz_skillmd",
-        "od_fuzz_odproj_manifest"
+        "od_fuzz_odproj_manifest",
+        "od_fuzz_mcp_config",
+        "od_fuzz_markdown"
       ]
     }
   ],
