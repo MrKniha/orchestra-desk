@@ -267,7 +267,16 @@ jobs:
             xcrun stapler staple "$dmg"
           done
 
+      # Before the smoke test, so unsigned test builds are downloadable even when it fails.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-${{ runner.os }}
+          path: dist/
+          if-no-files-found: error
+
       - name: Install, start and remove (smoke test)
+        if: runner.os != 'Windows'
+        timeout-minutes: 15
         shell: bash
         run: |
           case "$RUNNER_OS" in
@@ -280,25 +289,30 @@ jobs:
               APPIMAGE_EXTRACT_AND_RUN=1 xvfb-run -a ./dist/*.AppImage --version
               ;;
             macOS)
-              hdiutil attach dist/*.dmg -mountpoint "$RUNNER_TEMP/dmg"
+              # The DMG carries a license agreement: answer it, never wait for a prompt.
+              yes | hdiutil attach -nobrowse -noverify dist/*.dmg -mountpoint "$RUNNER_TEMP/dmg" > /dev/null
               "$RUNNER_TEMP/dmg/orchestra-desk.app/Contents/MacOS/orchestra-desk" --version
               hdiutil detach "$RUNNER_TEMP/dmg"
               ;;
-            Windows)
-              msi=$(cygpath -w "$(ls dist/*.msi)")
-              msiexec //i "$msi" //qn //l*v "$RUNNER_TEMP/install.log" || { cat "$RUNNER_TEMP/install.log"; exit 1; }
-              exe="/c/Program Files/Orchestra Desk/bin/orchestra-desk.exe"
-              test -f "$exe"
-              msiexec //x "$msi" //qn
-              test ! -e "$exe"
-              ;;
           esac
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: packages-${{ runner.os }}
-          path: dist/
-          if-no-files-found: error
+      - name: Install, check and remove the MSI (smoke test)
+        if: runner.os == 'Windows'
+        timeout-minutes: 15
+        shell: pwsh
+        run: |
+          $msi = (Get-ChildItem dist/*.msi | Select-Object -First 1).FullName
+          $log = Join-Path $env:RUNNER_TEMP install.log
+          $p = Start-Process msiexec.exe -ArgumentList '/i', "`"$msi`"", '/qn', '/norestart', '/l*v', "`"$log`"" -PassThru
+          if (-not $p.WaitForExit(600000)) { Get-Content $log -Tail 80; throw "msiexec /i did not finish" }
+          if ($p.ExitCode -ne 0) { Get-Content $log -Tail 80; throw "msiexec /i failed: $($p.ExitCode)" }
+          $roots = "$env:ProgramFiles\Orchestra Desk", "$env:LOCALAPPDATA\Programs\Orchestra Desk"
+          $exe = Get-ChildItem -Recurse -Filter orchestra-desk.exe $roots -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $exe) { Get-Content $log -Tail 80; throw "orchestra-desk.exe not installed" }
+          Write-Output "installed: $($exe.FullName)"
+          $p = Start-Process msiexec.exe -ArgumentList '/x', "`"$msi`"", '/qn', '/norestart' -PassThru
+          if (-not $p.WaitForExit(600000) -or $p.ExitCode -ne 0) { throw "msiexec /x failed" }
+          if (Test-Path $exe.FullName) { throw "still installed after removal" }
 
   # Tagged releases: signed update manifests next to the packages (spec 14.5).
   release:
