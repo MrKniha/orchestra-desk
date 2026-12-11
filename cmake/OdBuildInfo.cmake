@@ -11,5 +11,7 @@ if(GIT_FOUND AND EXISTS "${CMAKE_SOURCE_DIR}/.git")
     set(OD_GIT_HASH "${_od_hash}")
   endif()
 endif()
+set(OD_UPDATE_PUBLIC_KEY "" CACHE STRING "Base64 Ed25519 public key that signs update manifests (empty = no updater)")
+set(OD_UPDATE_URL "" CACHE STRING "update-manifest URL; {channel} becomes stable or beta")
 configure_file("${CMAKE_SOURCE_DIR}/cmake/BuildInfo.hpp.in"
                "${CMAKE_BINARY_DIR}/generated/od/core/BuildInfo.hpp" @ONLY)

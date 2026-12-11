@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "general": { "language": "sk", "startMinimized": false },
+  "general": { "language": "sk", "startMinimized": false, "onboarded": false },
   "appearance": { "theme": "system", "density": "comfortable", "fontScale": 1.0, "reducedMotion": "system" },
   "logging": { "level": "info" },
   "projects": { "root": "" },
@@ -32,6 +32,6 @@
     "ollama": { "baseUrl": "http://localhost:11434", "model": "" },
     "mock": { "scenario": "" }
   },
-  "updates": { "channel": "stable", "autoCheck": true },
+  "updates": { "channel": "stable", "autoCheck": true, "url": "" },
   "telemetry": { "enabled": false }
 }

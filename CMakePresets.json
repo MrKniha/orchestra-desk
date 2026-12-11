@@ -154,7 +154,8 @@
         "od_fuzz_skillmd",
         "od_fuzz_odproj_manifest",
         "od_fuzz_mcp_config",
-        "od_fuzz_markdown"
+        "od_fuzz_markdown",
+        "od_fuzz_update_manifest"
       ]
     }
   ],

@@ -3,7 +3,7 @@
 Natívna desktopová aplikácia AI asistenta pre Windows, Linux a macOS v **C++20 a Qt 6 Widgets**.
 Projekty, orchestrátor a subagenti, Skills, MCP klient, prísny bezpečnostný model a maskot **Bystrík**.
 
-> Stav: **M10 – Výkon a robustnosť**. Plán milníkov je v [`docs/architecture.md`](docs/architecture.md),
+> Stav: **M11 – Balenie, podpisovanie, aktualizácie**. Plán milníkov je v [`docs/architecture.md`](docs/architecture.md),
 > priebeh v [`CHANGELOG.md`](CHANGELOG.md) a [`docs/milestones/`](docs/milestones/).
 
 ## Požiadavky
@@ -81,6 +81,14 @@ artefakty s verziami, skills, MCP servery, pravidlá, limity a audit log v prie�
 (predvolene `Documents/OrchestraDesk/Projects`, mení sa cez `projects.root`). Export do `.odproj` neobsahuje
 tajomstvá; pri importe sú MCP servery a skills projektu vypnuté a nedôveryhodné, kým ich neschváliš.
 Podrobnosti v [ADR-0012](docs/adr/0012-projects.md).
+
+## Inštalácia a aktualizácie
+
+Balíčky z CI (`Package …`) alebo z GitHub release: MSI (Windows), DMG (macOS), `.deb` a AppImage (Linux).
+Lokálne: `cmake --preset release && cmake --build --preset release && (cd build/release && cpack)`.
+Aktualizácie sa overujú Ed25519 podpisom a nikdy neponúknu nižšiu verziu (Nastavenia → Aktualizácie,
+kanál stable/beta). Pri prvom spustení ťa privíta onboarding; jazyk (slovenčina/angličtina) zmeníš
+v Nastaveniach → Všeobecné. Detaily: [`docs/milestones/M11.md`](docs/milestones/M11.md).
 
 ## Klávesové skratky
 

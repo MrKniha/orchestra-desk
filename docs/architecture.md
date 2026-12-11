@@ -330,3 +330,16 @@ flowchart LR
 - `tests/perf/PerfTest.cpp` (`perf.Budgets`, label `perf`): rozpočty zo spec 12.1 × faktor pre CI a sanitizéry.
 - Fuzz ciele: `sse`, `ndjson`, `provider_stream`, `jsonrpc`, `skillmd`, `odproj_manifest`, `mcp_config`,
   `markdown`; 60 s na PR, 10 min v nočnom behu.
+
+## 19. Balenie, aktualizácie a lokalizácia (M11, ADR-0016, ADR-0017)
+
+- `core/update`: SemVer, `parseManifest`, `decide` (downgrade ochrana, kanály, `required`, `.deb` iba upozornenie).
+- `infra/updater`: Ed25519 cez OpenSSL 3, obálka `{payload, signature}`, `fetchManifest`, `downloadPackage`
+  (veľkosť + SHA-256, `.part` → rename), `replaceFileAtomically` pre AppImage.
+- `app/UpdateManager`: kontrola, stiahnutie a inštalácia na GUI vlákne, sieť na HTTP vlákne cez `Inbox`.
+  `Shell` ho vytvára z configu (`updates.*`) a kľúča v builde, kontrola beží 5 s po zobrazení okna.
+- `ui/AboutDialog`: `AboutWidget`, `OnboardingDialog`, `UpdateDialog`; `SettingsDialog` má záložky Všeobecné,
+  Aktualizácie a O aplikácii.
+- `app/Translations`: `.qm` z `i18n/*.ts` vložené do `:/i18n`, jazyk z `general.language` pri štarte.
+- Balenie: `cmake/OdInstall.cmake` (CPack WIX/DragNDrop/DEB, `OD_BUNDLE_QT`), `packaging/` (ikony, `.desktop`,
+  AppStream, `sign.cmake`, `make-appimage.sh`, `make-manifest.sh`), nástroje `od-update-sign` a `od-render-icons`.

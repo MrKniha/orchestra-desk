@@ -8,4 +8,8 @@ inline constexpr std::string_view kAppId = "@OD_APP_ID@";
 inline constexpr std::string_view kVersion = "@PROJECT_VERSION@";
 inline constexpr std::string_view kGitHash = "@OD_GIT_HASH@";
 inline constexpr std::string_view kMascotName = "Bystrík";
+// Updater (spec 14.5, ADR-0016): base64 Ed25519 public key and manifest URL ({channel} is replaced).
+// Empty = updates are off for this build; release builds set OD_UPDATE_PUBLIC_KEY and OD_UPDATE_URL.
+inline constexpr std::string_view kUpdatePublicKey = "@OD_UPDATE_PUBLIC_KEY@";
+inline constexpr std::string_view kUpdateUrl = "@OD_UPDATE_URL@";
 }  // namespace od::core::build

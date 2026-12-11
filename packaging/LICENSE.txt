@@ -1,0 +1,6 @@
+Orchestra Desk
+Copyright (c) 2026 the Orchestra Desk authors. All rights reserved.
+
+Orchestra Desk uses third-party components (Qt, OpenSSL, SQLite, spdlog, fmt, nlohmann/json,
+json-schema-validator, md4c, yaml-cpp, libzip, QtKeychain). Their licenses are listed in
+THIRD_PARTY_LICENSES.md in the source repository and in the About dialog.

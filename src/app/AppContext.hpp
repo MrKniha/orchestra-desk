@@ -1,9 +1,11 @@
 #pragma once
 
 #include <atomic>
+#include <cstdint>
 #include <filesystem>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -33,7 +35,8 @@ struct AppOptions {
   std::filesystem::path configDir;  // empty = QStandardPaths::AppConfigLocation
   std::string logLevel;             // empty = from config (CLI --log-level wins over config)
   std::string profile = "default";
-  bool safeMode = false;  // --safe-mode: start without MCP servers and skills
+  bool safeMode = false;     // --safe-mode: start without MCP servers and skills
+  bool interactive = false;  // the real app (main): first-run onboarding and the automatic update check
   bool consoleLog = true;
   bool useOsKeychain = true;  // false = in-memory secrets (tests)
   core::config::EnvMap env = core::config::ConfigStore::processEnvironment();
@@ -60,6 +63,9 @@ class AppContext {
   [[nodiscard]] std::filesystem::path appDbPath() const { return dataDir_ / "app.db"; }
   [[nodiscard]] const std::shared_ptr<spdlog::logger>& logger() const noexcept { return logger_; }
   [[nodiscard]] core::config::ConfigStore& config() noexcept { return *config_; }
+  // Writes a copy of the config on a pool thread (the GUI thread never does file I/O, spec 3.3.1). Saves are
+  // serialized and an older snapshot never overwrites a newer one.
+  void saveConfigAsync();
   [[nodiscard]] const std::vector<std::string>& configProblems() const noexcept { return configProblems_; }
   [[nodiscard]] core::config::ISecretStore& secrets() noexcept { return *secrets_; }
   [[nodiscard]] core::events::EventBus& eventBus() noexcept { return *eventBus_; }
@@ -68,6 +74,7 @@ class AppContext {
   [[nodiscard]] core::util::UuidV7Generator& ids() noexcept { return *ids_; }
   [[nodiscard]] const core::util::IClock& clock() const noexcept { return clock_; }
   [[nodiscard]] core::providers::ProviderRegistry& providers() noexcept { return *providers_; }
+  [[nodiscard]] infra::net::IHttpClient& http() noexcept { return *httpClient_; }
   // Tools (M4): built-ins, the executor with its policy from the config, and the folder they work in.
   [[nodiscard]] core::tools::ToolRegistry& tools() noexcept { return *tools_; }
   [[nodiscard]] core::tools::ToolExecutor& toolExecutor() noexcept { return *toolExecutor_; }
@@ -101,6 +108,12 @@ class AppContext {
   [[nodiscard]] std::function<void(core::audit::AuditEntry)> auditSink();
 
  private:
+  struct ConfigSaves {
+    std::mutex mutex;
+    std::uint64_t written = 0;
+  };
+  std::shared_ptr<ConfigSaves> configSaves_ = std::make_shared<ConfigSaves>();
+  std::uint64_t configSaveSeq_ = 0;  // GUI thread only
   AppOptions options_;
   std::filesystem::path dataDir_;
   std::filesystem::path configDir_;

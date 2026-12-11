@@ -26,7 +26,8 @@ add_executable(od_unit_tests
   unit/ToolSafetyTest.cpp
   unit/JsonRpcTest.cpp
   unit/SkillTest.cpp
-  unit/AgentsCoreTest.cpp)
+  unit/AgentsCoreTest.cpp
+  unit/UpdateTest.cpp)
 target_link_libraries(od_unit_tests PRIVATE od::app od::infra od::core GTest::gtest GTest::gtest_main od::options)
 set_target_properties(od_unit_tests PROPERTIES AUTOMOC OFF)
 gtest_discover_tests(od_unit_tests DISCOVERY_MODE PRE_TEST)
@@ -48,6 +49,13 @@ qt_add_executable(od_provider_tests
   mock_provider/MockLlmServer.hpp)
 target_link_libraries(od_provider_tests PRIVATE od::infra od::core Qt6::Network Qt6::Test od::options)
 add_test(NAME integration.Providers COMMAND od_provider_tests)
+
+qt_add_executable(od_updater_tests
+  integration/UpdaterTest.cpp
+  mock_provider/MockLlmServer.cpp
+  mock_provider/MockLlmServer.hpp)
+target_link_libraries(od_updater_tests PRIVATE od::app od::infra od::core Qt6::Network Qt6::Test od::options)
+add_test(NAME integration.Updater COMMAND od_updater_tests)
 
 # Sandbox escape tests (spec 13.6) run a small dependency-free probe inside the platform sandbox.
 add_executable(od_sandbox_probe sandbox_probe/main.cpp)
@@ -77,6 +85,17 @@ qt_add_executable(od_chat_flow_tests ui/ChatFlowTest.cpp)
 target_link_libraries(od_chat_flow_tests PRIVATE od::app od::ui Qt6::Test Qt6::Widgets od::options)
 add_test(NAME ui.ChatFlow COMMAND od_chat_flow_tests)
 set_tests_properties(ui.ChatFlow PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+# M11: translations, onboarding, settings, updates UI, safe mode.
+qt_add_executable(od_release_ui_tests ui/ReleaseTest.cpp)
+target_link_libraries(od_release_ui_tests PRIVATE od::app od::ui Qt6::Test Qt6::Widgets od::options)
+add_test(NAME ui.Release COMMAND od_release_ui_tests)
+set_tests_properties(ui.Release PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+# Every UI text has a Slovak translation (spec 5.12): fails when i18n/*.ts lag behind the sources.
+add_test(NAME i18n.Complete COMMAND ${CMAKE_COMMAND}
+  -DLUPDATE=$<TARGET_FILE:Qt6::lupdate> -DROOT=${PROJECT_SOURCE_DIR} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/i18n-check
+  -P ${PROJECT_SOURCE_DIR}/cmake/CheckTranslations.cmake)
 
 # M10 performance and load budgets (spec 12.1); label "perf" so a quick run can skip them.
 qt_add_executable(od_perf_tests perf/PerfTest.cpp)
