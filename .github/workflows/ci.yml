@@ -338,8 +338,8 @@ jobs:
               APPIMAGE_EXTRACT_AND_RUN=1 xvfb-run -a ./dist/*.AppImage --version
               ;;
             macOS)
-              # The DMG carries a license agreement: answer it, never wait for a prompt.
-              yes | hdiutil attach -nobrowse -noverify dist/*.dmg -mountpoint "$RUNNER_TEMP/dmg" > /dev/null
+              # The DMG carries a license agreement: answer it (yes fails on the closed pipe), never wait for a prompt.
+              { yes || true; } | hdiutil attach -nobrowse -noverify dist/*.dmg -mountpoint "$RUNNER_TEMP/dmg" > /dev/null
               "$RUNNER_TEMP/dmg/orchestra-desk.app/Contents/MacOS/orchestra-desk" --version
               hdiutil detach "$RUNNER_TEMP/dmg"
               ;;
