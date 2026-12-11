@@ -186,7 +186,7 @@
       "configurePreset": "dev-tsan",
       "filter": {
         "exclude": {
-          "name": "^ui\\.|^perf\\.|^integration\\.(Sandbox|Tools)$"
+          "name": "^ui\\.|^perf\\.|^acceptance\\.|^integration\\.(Sandbox|Tools)$"
         }
       },
       "environment": {
@@ -219,7 +219,7 @@
       "configurePreset": "ci-tsan",
       "filter": {
         "exclude": {
-          "name": "^ui\\.|^perf\\.|^integration\\.(Sandbox|Tools)$"
+          "name": "^ui\\.|^perf\\.|^acceptance\\.|^integration\\.(Sandbox|Tools)$"
         }
       },
       "environment": {

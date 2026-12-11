@@ -1,6 +1,7 @@
 #pragma once
 
 #include <memory>
+#include <vector>
 
 #include <QCache>
 #include <QListView>
@@ -23,7 +24,8 @@ inline constexpr int SiblingCount = Qt::UserRole + 6;
 }  // namespace chatroles
 
 // Paints one message: user messages as a right-aligned bubble, assistant messages full width.
-// Rendered Markdown documents are cached (LRU by text hash, width and theme, spec 12.2.3).
+// Rendered Markdown is cached (LRU by text hash, width and theme, spec 12.2.3). A message is rendered in segments
+// split at top-level blank lines, so a streaming answer re-renders only its last segment (acceptance 7).
 class MessageDelegate final : public QStyledItemDelegate {
   Q_OBJECT
 
@@ -47,12 +49,23 @@ class MessageDelegate final : public QStyledItemDelegate {
     int docWidth;
   };
   [[nodiscard]] Layout layoutFor(const QRect& rect, bool user, const QSizeF& docSize) const;
-  [[nodiscard]] markdown::RenderedMarkdown* rendered(const QModelIndex& index, int docWidth, const QFont& font) const;
+  struct Rendered {
+    std::vector<std::shared_ptr<markdown::RenderedMarkdown>> parts;
+    std::vector<QString> keys;  // segment cache key of each part, also names its pixmap
+    QSizeF size;
+    qreal idealWidth = 0;
+  };
+  [[nodiscard]] Rendered* rendered(const QModelIndex& index, int docWidth, const QFont& font) const;
   [[nodiscard]] static int docWidthFor(int viewWidth, bool user);
 
   DesignTokens tokens_;
-  mutable QCache<QString, markdown::RenderedMarkdown> cache_{200};
+  mutable QCache<QString, Rendered> cache_{200};
+  mutable QCache<QString, std::shared_ptr<markdown::RenderedMarkdown>> segments_{2000};
 };
+
+// Splits Markdown at blank lines that are outside fenced code and followed by an unindented line (so list
+// continuations and indented code stay whole). Joining the parts with "\n\n" gives the original blocks.
+[[nodiscard]] QStringList markdownSegments(const QString& text);
 
 // Virtualised message list (QListView + delegate, spec 5.3.1). Follows new content while the
 // user is at the bottom; otherwise shows a "New ↓" button (spec 5.3.3).
